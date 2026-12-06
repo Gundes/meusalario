@@ -1,1 +1,8 @@
-Meu Salário 5.3 - PWA Android/iPhone. Publicar a pasta extraída no mesmo projeto Netlify. Exportar cópia de segurança antes de atualizar. Cores: suplementar azul, férias verde, trabalho cinza, folga laranja, feriado amarelo, falta vermelho. Turno 5: folgas terça e quarta. As regras de remuneração continuam estimativas, validar com recibos reais.
+MEU SALÁRIO 5.4 - PWA ANDROID / IPHONE
+
+Publicar no GitHub Pages: extrair o ZIP e carregar os ficheiros na raiz do repositório meusalario (substituir ficheiros anteriores); fazer Commit changes. O endereço mantém-se.
+Antes de atualizar, exportar a cópia de segurança JSON nas Definições.
+
+Novo: checkbox de pausa 30 min apenas em trabalho suplementar em folga. Turnos 4/5: no fim; turnos 1/2: a meio. Horas noturnas de suplementar incluídas no dashboard. Sugestões mensais de 0 a 5, 30 EUR cada, com estrelas. Diuturnidades 0-4 e dependentes 0-5. IRS Jovem 1-10. Subsídios em julho/novembro calculados pela média dos brutos dos três meses anteriores. Visão anual decorrido / 12 meses.
+
+LIMITAÇÕES FISCAIS IMPORTANTES: retenção IRS Jovem é aproximação com fator de isenção e limite mensal equivalente a 55 IAS / 14, NÃO substitui cálculo oficial com acompanhamento do limite anual e elegibilidade. IRS e Segurança Social sobre subsídios são estimados; trabalho suplementar tem retenção autónoma legal que este protótipo ainda não implementa separadamente. Novembro de 2026 pode ter ajuste fiscal excepcional. Não utilizar valores como recibo oficial. Subsídio baseado na média dos brutos de três meses é regra informada pelo utilizador, não validação jurídica. A vista anual é uma projeção, não registo de pagamentos efetivos. A app conserva dados apenas no navegador. As horas de trabalho suplementar são contabilizadas pelo ciclo 16-15, e sugestões pelo mês de vencimento.
