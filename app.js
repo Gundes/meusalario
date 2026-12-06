@@ -160,7 +160,7 @@ function addPreviousSalary(base,shift,seniority,months){
 function monthOptionList(){
  const now=new Date();
  const opts=[];
- for(let offset=-11;offset<=0;offset++){
+ for(let offset=0;offset>=-11;offset--){
   const d=new Date(now.getFullYear(),now.getMonth()+offset,1);
   const ym=mk(d.getFullYear(),d.getMonth()+1);
   const label=d.toLocaleDateString('pt-PT',{month:'long',year:'numeric'});
