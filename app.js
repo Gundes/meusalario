@@ -81,25 +81,99 @@ function irsFor(gross){
 function youthFactor(){if(state.settings.youth!=='true')return 0;const year=+state.settings.youthYear;return year===1?1:year<=4?.75:year<=7?.5:.25}
 function taxAfterYouth(regularTax,gross){if(state.settings.youth!=='true')return regularTax;const fraction=youthFactor(); // Provisional withholding: annual 55 IAS cap is not tracked across pay periods.
  const IAS2026=537.13,monthlyCap=55*IAS2026/14;return Math.max(0,regularTax*(1-fraction*Math.min(1,monthlyCap/Math.max(1,gross))))}
-// Dated compensation changes; earlier periods retain their original settings.
-state.salaryHistory=Array.isArray(state.salaryHistory)?state.salaryHistory:[];
-state.salaryBaseline=state.salaryBaseline||{base:state.settings.base,shift:state.settings.shift,seniority:state.settings.seniority};
-const baselineSalarySettings=state.salaryBaseline;
-function profileAt(day){
- const iso=typeof day==='string'?day:key(day);
- const changes=state.salaryHistory.filter(x=>x.date<=iso).sort((a,b)=>a.date.localeCompare(b.date));
- return {...baselineSalarySettings,...(changes.length?changes[changes.length-1]:{})};
+// Antigos salarios base associados a meses de calendario (YYYY-MM).
+state.previousSalaries=Array.isArray(state.previousSalaries)?state.previousSalaries:[];
+function normalizePreviousSalaries(){
+ const seenMonths=new Set();
+ const cleaned=[];
+ for(const item of state.previousSalaries){
+  if(!item||typeof item!=='object')continue;
+  const baseVal=num(item.base);
+  const shiftVal=+item.shift;
+  const senVal=+item.seniority;
+  if(!(baseVal>0)||![1,2,4,5].includes(shiftVal)||![0,1,2,3,4].includes(senVal))continue;
+  const rawMonths=Array.isArray(item.months)?item.months:[];
+  const validMonths=[];
+  for(const ym of rawMonths){
+   if(typeof ym==='string'&&/^\d{4}-\d{2}$/.test(ym)&&!seenMonths.has(ym)){
+    seenMonths.add(ym);
+    validMonths.push(ym);
+   }
+  }
+  validMonths.sort();
+  if(validMonths.length){
+   cleaned.push({
+    id:item.id||(String(Date.now())+Math.random().toString(36).slice(2,6)),
+    base:String(baseVal),
+    shift:String(shiftVal),
+    seniority:String(senVal),
+    months:validMonths
+   });
+  }
+ }
+ state.previousSalaries=cleaned;
 }
-function addSalaryChange(date,base,shift,seniority){
- if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T12:00:00'))||!(num(base)>0)||![1,2,4,5].includes(+shift)||![0,1,2,3,4].includes(+seniority))return false;
- state.salaryHistory=state.salaryHistory.filter(x=>x.date!==date);
- state.salaryHistory.push({date,base:String(base),shift:String(shift),seniority:String(seniority)});
- state.salaryHistory.sort((a,b)=>a.date.localeCompare(b.date));save();return true;
+normalizePreviousSalaries();
+function currentSalaryProfile(){
+ return {
+  base:state.settings.base,
+  shift:state.settings.shift,
+  seniority:state.settings.seniority
+ };
+}
+function previousSalaryForMonth(ym){
+ return state.previousSalaries.find(x=>Array.isArray(x.months)&&x.months.includes(ym))||null;
+}
+function profileForCalendarMonth(ym){
+ const prev=previousSalaryForMonth(ym);
+ if(prev){
+  return {base:prev.base,shift:prev.shift,seniority:prev.seniority};
+ }
+ return currentSalaryProfile();
+}
+function profileAt(day){
+ const d=typeof day==='string'?new Date(day+'T12:00:00'):day;
+ const ym=mk(d.getFullYear(),d.getMonth()+1);
+ return profileForCalendarMonth(ym);
+}
+function addPreviousSalary(base,shift,seniority,months){
+ const baseVal=num(base),shiftVal=+shift,senVal=+seniority;
+ if(!(baseVal>0)||![1,2,4,5].includes(shiftVal)||![0,1,2,3,4].includes(senVal))return {ok:false,msg:'Verifica o valor do salário base, o turno e as diuturnidades.'};
+ const list=Array.isArray(months)?[...new Set(months.filter(m=>typeof m==='string'&&/^\d{4}-\d{2}$/.test(m)))].sort():[];
+ if(!list.length)return {ok:false,msg:'Seleciona pelo menos um mês de calendário.'};
+ const conflicts=[];
+ for(const ym of list){
+  const existing=previousSalaryForMonth(ym);
+  if(existing)conflicts.push(ym);
+ }
+ if(conflicts.length)return {ok:false,msg:`Já existe um registo de base antigo para o(s) mês(es): ${conflicts.join(', ')}. Não é permitido criar mais do que um registo por mês.`};
+ state.previousSalaries.push({
+  id:String(Date.now())+Math.random().toString(36).slice(2,6),
+  base:String(baseVal),
+  shift:String(shiftVal),
+  seniority:String(senVal),
+  months:list
+ });
+ save();
+ return {ok:true};
+}
+function monthOptionList(){
+ const now=new Date();
+ const opts=[];
+ for(let offset=-24;offset<=3;offset++){
+  const d=new Date(now.getFullYear(),now.getMonth()+offset,1);
+  const ym=mk(d.getFullYear(),d.getMonth()+1);
+  const label=d.toLocaleDateString('pt-PT',{month:'long',year:'numeric'});
+  const usedBy=previousSalaryForMonth(ym);
+  opts.push({ym,label,used:Boolean(usedBy)});
+ }
+ return opts;
 }
 function baseMonth(y,m){
  const original=state.settings;
  try{
- const monthly=profileAt(`${y}-${String(m).padStart(2,'0')}-01`);
+ const calMonthKey=`${y}-${String(m).padStart(2,'0')}`;
+ const monthly=profileForCalendarMonth(calMonthKey);
  state.settings=monthly;
  const base=num(monthly.base),seniority=num(monthly.seniority)*42.81;
  let regularHours=0,nightPay=0,extra=0,extraNight=0,bank=0,absence=0,absenceHours=0,scheduledHours=0,shiftDed=0;
@@ -183,9 +257,20 @@ function annualCalendar(y){let result='<div class="card"><h2>Calendário anual �
   result+=`<div style="min-width:0"><b>${first.toLocaleDateString('pt-PT',{month:'long'})}</b><div class="days" style="gap:2px">${days}</div></div>`;
  }return result+'</div></div>';
 }
-function calendar(){const y=month.getFullYear(),m=month.getMonth(),offset=weekday(new Date(y,m,1))-1,count=new Date(y,m+1,0).getDate();let cells='';for(let i=0;i<offset;i++)cells+='<span class="day blank"></span>';for(let n=1;n<=count;n++){const d=new Date(y,m,n),k=key(d),e=baseEntry(k),cls=e.status==='Férias'?'vacation':['Falta','Falta com retribuição'].includes(e.status)?'absent':supplements(k).length?'extra':rules?.holidays?.[k]?'holiday':rest(d)?'rest':'work';cells+=`<button type="button" class="day ${cls}" data-day="${k}">${n}</button>`}const countSuggestions=Math.max(0,Math.min(5,num(state.suggestions[mk(y,m+1)])));return `${monthBar()}<h1>Calendário</h1><div class="toggle"><button type="button" id="calendarMonthly" class="${!calendarAnnual?'active':''}">Mensal</button><button type="button" id="calendarYearly" class="${calendarAnnual?'active':''}">Anual</button></div>${calendarAnnual?annualCalendar(y):`<p class="muted">Seleciona um dia para registar a ocorrência.</p><div class="card"><div class="week">${['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(x=>`<span>${x}</span>`).join('')}</div><div class="days">${cells}</div></div><div class="legend">${[['#e3e7eb','Trabalho'],['#ffc988','Folga'],['#fff09c','Feriado'],['#ffabab','Falta'],['#b9ebc7','Férias'],['#a8ceff','Suplementar']].map(([c,t])=>`<span><i class="dot" style="background:${c}"></i>${t}</span>`).join('')}</div><div class="card"><h2>⭐ Sugestões de melhoria implementadas</h2><div class="step"><button id="minus" aria-label="Retirar sugestão">−</button><b id="suggestCount">${countSuggestions} / 5</b><button id="plus" aria-label="Adicionar sugestão">+</button></div><div class="stars">${'★'.repeat(countSuggestions)}${'☆'.repeat(5-countSuggestions)}</div>${row('Prémio do mês',eur(countSuggestions*30))}</div>` }<div class="card"><h2>🏖️ Gestão de férias · ${y}</h2>${row('Direito anual',vacationStats(y).allowance+' dias')}${row('Dias utilizados',vacationStats(y).days+' dias')}${row('Disponíveis',vacationStats(y).left+' dias')}<label>Dias de férias atribuídos</label><select id="vacationAllowance">${Array.from({length:41},(_,i)=>`<option value="${i}" ${vacationStats(y).allowance===i?'selected':''}>${i}</option>`).join('')}</select></div>${bankPanel()}<button id="resetMonth" type="button" style="width:100%;padding:14px;border-radius:12px;border:1px solid #c0392b;background:#fff1f0;color:#a52720;font-weight:700;margin-top:10px">Repor mês</button>`}
+function calendar(){const y=month.getFullYear(),m=month.getMonth(),offset=weekday(new Date(y,m,1))-1,count=new Date(y,m+1,0).getDate();let cells='';for(let i=0;i<offset;i++)cells+='<span class="day blank"></span>';for(let n=1;n<=count;n++){const d=new Date(y,m,n),k=key(d),e=baseEntry(k),cls=e.status==='Férias'?'vacation':['Falta','Falta com retribuição'].includes(e.status)?'absent':supplements(k).length?'extra':rules?.holidays?.[k]?'holiday':rest(d)?'rest':'work';cells+=`<button type="button" class="day ${cls}" data-day="${k}">${n}</button>`}const countSuggestions=Math.max(0,Math.min(5,num(state.suggestions[mk(y,m+1)])));return `${monthBar()}<h1>Calendário</h1><div class="toggle"><button type="button" id="calendarMonthly" class="${!calendarAnnual?'active':''}">Mensal</button><button type="button" id="calendarYearly" class="${calendarAnnual?'active':''}">Anual</button></div>${calendarAnnual?annualCalendar(y):`<p class="muted">Seleciona um dia para registar a ocorrência.</p><div class="card"><div class="week">${['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(x=>`<span>${x}</span>`).join('')}</div><div class="days">${cells}</div></div><div class="legend">${[['#e3e7eb','Trabalho'],['#ffc988','Folga'],['#fff09c','Feriado'],['#ffabab','Falta'],['#b9ebc7','Férias'],['#a8ceff','Suplementar']].map(([c,t])=>`<span><i class="dot" style="background:${c}"></i>${t}</span>`).join('')}</div><div class="card"><h2>⭐ Sugestões de melhoria implementadas</h2><div class="step"><button id="minus" aria-label="Retirar sugestão">−</button><b id="suggestCount">${countSuggestions} / 5</b><button id="plus" aria-label="Adicionar sugestão">+</button></div><div class="stars">${'★'.repeat(countSuggestions)}${'☆'.repeat(5-countSuggestions)}</div>${row('Prémio do mês',eur(countSuggestions*30))}</div>` }<button id="resetMonth" type="button" style="width:100%;padding:14px;border-radius:12px;border:1px solid #c0392b;background:#fff1f0;color:#a52720;font-weight:700;margin:10px 0">Repor mês</button><div class="card"><h2>🏖️ Gestão de férias · ${y}</h2>${row('Direito anual',vacationStats(y).allowance+' dias')}${row('Dias utilizados',vacationStats(y).days+' dias')}${row('Disponíveis',vacationStats(y).left+' dias')}<label>Dias de férias atribuídos</label><select id="vacationAllowance">${Array.from({length:41},(_,i)=>`<option value="${i}" ${vacationStats(y).allowance===i?'selected':''}>${i}</option>`).join('')}</select></div>${bankPanel()}`}
 function annual(){const y=month.getFullYear(),max=annualMode==='elapsed'?month.getMonth()+1:12;let gross=0,net=0,irs=0,ss=0,details='';for(let m=1;m<=max;m++){const c=calc(y,m);gross+=c.gross;net+=c.net;irs+=c.irs;ss+=c.ss;details+=row(new Date(y,m-1,1).toLocaleDateString('pt-PT',{month:'long'}),eur(c.net))}return `${monthBar()}<h1>Rendimento anual</h1><div class="toggle"><button data-mode="elapsed" class="${annualMode==='elapsed'?'active':''}">Meses decorridos</button><button data-mode="all" class="${annualMode==='all'?'active':''}">Ano completo</button></div><div class="card">${row('Bruto anual',eur(gross))}${row('IRS anual',eur(irs))}${row('Segurança Social',eur(ss))}${row('Líquido anual',eur(net))}</div><div class="card"><h2>Detalhe mensal</h2>${details||'<p>Sem meses decorridos.</p>'}</div><p class="hint">Ano completo: projeção dos 12 meses com os registos atuais. Não é um extrato de pagamentos efetivos.</p>`}
-function settings(){const s=state.settings,options=(from,to,val)=>Array.from({length:to-from+1},(_,i)=>{let x=from+i;return `<option value="${x}" ${+val===x?'selected':''}>${x}</option>`}).join('');return `<h1>Definições</h1><form id="settingsForm"><div class="card"><label>Salário base (€)</label><input name="base" inputmode="decimal" value="${s.base}"><label>Número de diuturnidades (42,81 € cada)</label><select name="seniority">${options(0,4,s.seniority)}</select><label>Turno</label><select name="shift">${[1,2,4,5].map(x=>`<option value="${x}" ${+s.shift===x?'selected':''}>Turno ${x}</option>`).join('')}</select><label>Situação fiscal</label><select name="marital">${['Não casado','Casado (1 titular)','Casado (2 titulares)'].map((x,i)=>`<option value="${i}" ${+s.marital===i?'selected':''}>${x}</option>`).join('')}</select><label>Dependentes</label><select name="depend">${options(0,5,s.depend)}</select><label>IRS Jovem</label><select name="youth" id="youth"><option value="false" ${s.youth!=='true'?'selected':''}>Não</option><option value="true" ${s.youth==='true'?'selected':''}>Sim</option></select><div id="youthFields"><label>Ano de IRS Jovem</label><select name="youthYear">${options(1,10,s.youthYear)}</select></div></div><label for="interfaceTheme">Interface</label><select name="interfaceTheme" id="interfaceTheme"><option value="modern" ${(!s.interfaceTheme||s.interfaceTheme==='modern')?'selected':''}>Modern Finance</option><option value="dark" ${s.interfaceTheme==='dark'?'selected':''}>Dark Premium</option><option value="emerald" ${s.interfaceTheme==='emerald'?'selected':''}>Emerald Mint</option><option value="ocean" ${s.interfaceTheme==='ocean'?'selected':''}>Ocean Breeze</option><option value="sunset" ${s.interfaceTheme==='sunset'?'selected':''}>Sunset Amber</option><option value="oled" ${s.interfaceTheme==='oled'?'selected':''}>Midnight OLED</option></select><button class="primary">Guardar definições</button></form><div class="card"><h2>Histórico salarial</h2><p class="hint">Regista a data em que o novo salário e turno entram em vigor. Os meses anteriores mantêm os valores antigos.</p><div id="historyList">${(state.salaryHistory||[]).map((x,i)=>`<div class="row"><span>${x.date}: ${eur(num(x.base))} · Turno ${x.shift} · ${x.seniority} diut.</span><button type="button" data-delete-history="${i}">Eliminar</button></div>`).join('')||'<p class="hint">Sem alterações registadas.</p>'}</div><form id="historyForm"><label>Data de entrada em vigor</label><input type="date" name="date" required><label>Novo salário base (€)</label><input name="base" inputmode="decimal" value="${s.base}" required><label>Turno a partir da data</label><select name="shift">${[1,2,4,5].map(x=>`<option value="${x}" ${+s.shift===x?'selected':''}>Turno ${x}</option>`).join('')}</select><label>Diuturnidades a partir da data</label><select name="seniority">${options(0,4,s.seniority)}</select><button class="primary">Adicionar alteração</button></form></div><div class="card"><h2>Cópia de segurança</h2><button id="export" class="secondary">Exportar registos (JSON)</button><label>Importar registos</label><input id="import" type="file" accept=".json,application/json"></div><p class="hint">IRS Jovem: simulação de retenção, sujeita a elegibilidade e limite anual de isenção. Não equivale à liquidação final.</p>`}
+function settings(){
+ const s=state.settings,options=(from,to,val)=>Array.from({length:to-from+1},(_,i)=>{let x=from+i;return `<option value="${x}" ${+val===x?'selected':''}>${x}</option>`}).join('');
+ const monthChoices=monthOptionList().map(item=>{
+  const disabledAttr=item.used?'disabled':'';
+  const suffix=item.used?' (já ocupado)':'';
+  return `<label class="check" style="margin:6px 0;opacity:${item.used?'.5':'1'}"><input type="checkbox" name="prevMonths" value="${escapeHtml(item.ym)}" ${disabledAttr}><span>${escapeHtml(item.label)}${escapeHtml(suffix)}</span></label>`;
+ }).join('');
+ const prevListHtml=(state.previousSalaries||[]).length
+  ?state.previousSalaries.map((x,i)=>`<div class="row" style="gap:10px;align-items:center"><span><b>${eur(num(x.base))}</b> · Turno ${escapeHtml(x.shift)} · ${escapeHtml(x.seniority)} diut.<br><small class="muted">Meses: ${escapeHtml((x.months||[]).join(', '))}</small></span><button type="button" data-delete-prev="${i}" style="border:0;border-radius:8px;background:#ffe8e6;color:#a52a2a;padding:8px 10px;cursor:pointer">Eliminar</button></div>`).join('')
+  :'<p class="hint">Sem salários base antigos registados. Os meses sem registo usam o salário base atual.</p>';
+ return `<h1>Definições</h1><form id="settingsForm"><div class="card"><label>Salário base atual (€)</label><input name="base" inputmode="decimal" value="${s.base}"><label>Número de diuturnidades (42,81 € cada)</label><select name="seniority">${options(0,4,s.seniority)}</select><label>Turno</label><select name="shift">${[1,2,4,5].map(x=>`<option value="${x}" ${+s.shift===x?'selected':''}>Turno ${x}</option>`).join('')}</select><label>Situação fiscal</label><select name="marital">${['Não casado','Casado (1 titular)','Casado (2 titulares)'].map((x,i)=>`<option value="${i}" ${+s.marital===i?'selected':''}>${x}</option>`).join('')}</select><label>Dependentes</label><select name="depend">${options(0,5,s.depend)}</select><label>IRS Jovem</label><select name="youth" id="youth"><option value="false" ${s.youth!=='true'?'selected':''}>Não</option><option value="true" ${s.youth==='true'?'selected':''}>Sim</option></select><div id="youthFields"><label>Ano de IRS Jovem</label><select name="youthYear">${options(1,10,s.youthYear)}</select></div></div><label for="interfaceTheme">Interface</label><select name="interfaceTheme" id="interfaceTheme"><option value="modern" ${(!s.interfaceTheme||s.interfaceTheme==='modern')?'selected':''}>Modern Finance</option><option value="dark" ${s.interfaceTheme==='dark'?'selected':''}>Dark Premium</option><option value="emerald" ${s.interfaceTheme==='emerald'?'selected':''}>Emerald Mint</option><option value="ocean" ${s.interfaceTheme==='ocean'?'selected':''}>Ocean Breeze</option><option value="sunset" ${s.interfaceTheme==='sunset'?'selected':''}>Sunset Amber</option><option value="oled" ${s.interfaceTheme==='oled'?'selected':''}>Midnight OLED</option></select><button class="primary">Guardar definições</button></form><div class="card"><h2>Histórico salarial (bases anteriores)</h2><p class="hint">A caixa de cima é o teu salário base atual. Aqui regista um salário base antigo e seleciona os meses de calendário em que recebeste esse valor. Só é permitido um registo por mês.</p><div id="prevSalaryList">${prevListHtml}</div><form id="prevSalaryForm" style="margin-top:12px"><label>Antigo salário base (€)</label><input name="base" inputmode="decimal" value="${s.base}" required><label>Turno nesses meses</label><select name="shift">${[1,2,4,5].map(x=>`<option value="${x}" ${+s.shift===x?'selected':''}>Turno ${x}</option>`).join('')}</select><label>Diuturnidades nesses meses</label><select name="seniority">${options(0,4,s.seniority)}</select><label>Meses de calendário com este base antigo</label><div style="max-height:210px;overflow:auto;border:1px solid #c5d4e2;border-radius:10px;padding:8px 10px">${monthChoices}</div><button class="primary" type="submit">Adicionar base antigo</button></form></div><div class="card"><h2>Cópia de segurança</h2><button id="export" class="secondary">Exportar registos (JSON)</button><label>Importar registos</label><input id="import" type="file" accept=".json,application/json"></div><p class="hint">IRS Jovem: simulação de retenção, sujeita a elegibilidade e limite anual de isenção. Não equivale à liquidação final.</p>`;
+}
 function showDay(k){
  const d=new Date(k+'T12:00:00'),sh=schedule(d),expected=rest(d)?'Folga':sh?clock(sh.start):'Sem horário';
  const box=document.createElement('div');box.className='modal';document.body.append(box);
@@ -311,17 +396,29 @@ function render(){
   }
   if(tab==='annual')v.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{annualMode=b.dataset.mode;render()});
   if(tab==='settings'){
-   const hForm=$('#historyForm');
-   if(hForm)hForm.onsubmit=ev=>{ev.preventDefault();const f=Object.fromEntries(new FormData(ev.target).entries());if(!addSalaryChange(f.date,f.base,f.shift,f.seniority)){alert('Verifica os dados e a data.');return;}render()};
-   document.querySelectorAll('[data-delete-history]').forEach(b=>b.onclick=()=>{if(!confirm('Eliminar esta alteração salarial?'))return;state.salaryHistory.splice(Number(b.dataset.deleteHistory),1);save();render()});
+   const prevForm=$('#prevSalaryForm');
+   if(prevForm)prevForm.onsubmit=ev=>{
+    ev.preventDefault();
+    const formData=new FormData(ev.target);
+    const chosenMonths=formData.getAll('prevMonths');
+    const res=addPreviousSalary(formData.get('base'),formData.get('shift'),formData.get('seniority'),chosenMonths);
+    if(!res.ok)return alert(res.msg);
+    render();
+   };
+   document.querySelectorAll('[data-delete-prev]').forEach(b=>b.onclick=()=>{
+    if(!confirm('Eliminar este registo de salário base anterior?'))return;
+    state.previousSalaries.splice(Number(b.dataset.deletePrev),1);
+    save();
+    render();
+   });
    const update=()=>{const yf=$('#youthFields'),ySel=$('#youth');if(yf&&ySel)yf.classList.toggle('hidden',ySel.value!=='true');};
    const ySel=$('#youth');if(ySel)ySel.onchange=update;update();
    const sForm=$('#settingsForm');
-   if(sForm)sForm.onsubmit=x=>{x.preventDefault();state.settings={...state.settings,...Object.fromEntries(new FormData(x.target).entries())};state.salaryBaseline={base:state.settings.base,shift:state.settings.shift,seniority:state.settings.seniority};Object.assign(baselineSalarySettings,state.salaryBaseline);save();tab='home';render()};
+   if(sForm)sForm.onsubmit=x=>{x.preventDefault();state.settings={...state.settings,...Object.fromEntries(new FormData(x.target).entries())};save();tab='home';render()};
    const exp=$('#export');
    if(exp)exp.onclick=()=>{let a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));a.href=u;a.download='meusalario-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)};
    const imp=$('#import');
-   if(imp)imp.onchange=async x=>{try{const f=x.target.files[0];if(!f)return;const d=JSON.parse(await f.text());if(!d.settings||!d.days)throw Error('Formato inválido');state.settings={...state.settings,...d.settings};state.days=d.days;state.suggestions=d.suggestions||{};state.bankUsage=Array.isArray(d.bankUsage)?d.bankUsage:[];state.bankManual=Array.isArray(d.bankManual)?d.bankManual:[];state.vacationAllowance=d.vacationAllowance||{};state.salaryHistory=Array.isArray(d.salaryHistory)?d.salaryHistory:[];state.salaryBaseline=d.salaryBaseline||{base:state.settings.base,shift:state.settings.shift,seniority:state.settings.seniority};Object.assign(baselineSalarySettings,state.salaryBaseline);save();render();alert('Dados importados.')}catch(e){alert('Erro: '+e.message)}}
+   if(imp)imp.onchange=async x=>{try{const f=x.target.files[0];if(!f)return;const d=JSON.parse(await f.text());if(!d.settings||!d.days)throw Error('Formato inválido');state.settings={...state.settings,...d.settings};state.days=d.days;state.suggestions=d.suggestions||{};state.bankUsage=Array.isArray(d.bankUsage)?d.bankUsage:[];state.bankManual=Array.isArray(d.bankManual)?d.bankManual:[];state.vacationAllowance=d.vacationAllowance||{};state.previousSalaries=Array.isArray(d.previousSalaries)?d.previousSalaries:[];normalizePreviousSalaries();save();render();alert('Dados importados.')}catch(e){alert('Erro: '+e.message)}}
   }
  }catch(err){
   const v=$('#view');
