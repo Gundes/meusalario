@@ -1,13 +1,1 @@
-MEU SALÁRIO 5.1 - Android e iPhone (PWA)
-
-Publicação: extrair o ZIP e publicar os ficheiros numa hospedagem HTTPS (Netlify Drop ou Cloudflare Pages). Para atualizar no Netlify, publicar a nova pasta no MESMO projeto.
-
-IMPORTANTE: exportar uma cópia de segurança JSON antes de atualizar. Os registos são locais e por domínio.
-
-Mudanças: calendário com cores, FHD com hora real de entrada, férias sem campos de horas, trabalho suplementar com início, duração e dinheiro/banco de horas.
-
-Cálculos: para turnos 1/2 em descanso, 170%; turnos 4/5 em descanso, primeira hora 220%, restantes 192,5%; em dias de trabalho, 142,5% + 50% nas horas noturnas. Horas noturnas regulares por jornada com pausa de 0,5h após a meia-noite.
-
-LIMITAÇÕES: As regras adicionais de suplementar/FHD foram descritas pelo utilizador e não existem formalizadas no Excel 5.0. Valores estimados e a validar com recibos reais. Faltas não deduzem o salário base. Férias eliminam noturnas, mas não alteram salário base. O banco de horas não gera remuneração extra. Não há regras especiais para feriados trabalhados. IRS 2026. Registos antigos de horas extra devem ser introduzidos novamente com início/duração.
-
-VERSAO 5.2: Faltas retiram automaticamente horas previstas da jornada x valor hora e reduzem o subsidio de turno na proporcao horas de falta / horas previstas no ciclo 16-15. Ferias nao descontam salario base. O desconto por hora e a proporcionalidade do subsidio devem ser validados com o processamento real.
+Meu Salário 5.3 - PWA Android/iPhone. Publicar a pasta extraída no mesmo projeto Netlify. Exportar cópia de segurança antes de atualizar. Cores: suplementar azul, férias verde, trabalho cinza, folga laranja, feriado amarelo, falta vermelho. Turno 5: folgas terça e quarta. As regras de remuneração continuam estimativas, validar com recibos reais.
