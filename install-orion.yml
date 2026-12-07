@@ -1,0 +1,26 @@
+name: Instalar Orion 9.5 no site existente
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Atualizar apenas a interface de Sobre e index.html
+        run: python scripts/install_orion.py
+      - name: Verificar JavaScript
+        run: node --check app.js && node --check analytics-widget.js
+      - name: Guardar alteracoes
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html app.js
+          if ! git diff --cached --quiet; then
+            git commit -m 'Release 9.5 Orion - widget e versao'
+            git push
+          fi
