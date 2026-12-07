@@ -94,9 +94,8 @@ function applyDays(status,keys,details={}){
  for(const k of keys)state.days[k]={entries:[{status,...(status==='Falta com retribuição'?details:{})}]};save();return {ok:true};
 }
 function regular(d,e){
- const sh=schedule(d);if(!sh||rest(d))return 0;
+ const sh=schedule(d);if(!sh||rest(d)||rules?.holidays?.[key(d)])return 0;
  let begin=sh.start;
- 
  let n=0;
  for(let t=begin;t<sh.end-1e-8;t+=.25){
   const size=Math.min(.25,sh.end-t),mid=t+size/2,actual=new Date(d);
