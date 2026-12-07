@@ -194,7 +194,6 @@ function profileAt(day){
 }
 function addPreviousSalary(base,shift,seniority,months){
  const baseVal=num(base),shiftVal=+shift,senVal=+seniority;
-   const maritalVal=null,dependVal=null;
  if(!(baseVal>0)||![1,2,4,5].includes(shiftVal)||![0,1,2,3,4].includes(senVal))return {ok:false,msg:'Verifica o valor do salário base, o turno e as diuturnidades.'};
  const list=Array.isArray(months)?[...new Set(months.filter(m=>typeof m==='string'&&/^\d{4}-\d{2}$/.test(m)))].sort():[];
  if(!list.length)return {ok:false,msg:'Seleciona pelo menos um mês de calendário.'};
@@ -209,8 +208,6 @@ function addPreviousSalary(base,shift,seniority,months){
   base:String(baseVal),
   shift:String(shiftVal),
   seniority:String(senVal),
-  ...(maritalVal!==null?{marital:String(maritalVal)}:{}),
-  ...(dependVal!==null?{depend:String(dependVal)}:{}),
   months:list
  });
  save();
@@ -282,7 +279,7 @@ function dailyDetails(){
  const rate=(num(s.base)+num(s.seniority)*42.81)*12/(div*52),rows=[];
  let d=new Date(y,m-2,16),end=new Date(y,m-1,15);
  for(;d<=end;d.setDate(d.getDate()+1)){
-  const k=key(d),entry=baseEntry(k),sh=schedule(d),nh=regular(d,entry);
+  const k=key(d),entry=baseEntry(k),nh=regular(d,entry);
   let extra=0,extraNight=0,bank=0;
   for(const e of supplements(k)){const x=supplement(d,e,rate);extra+=x.pay;extraNight+=x.night;bank+=x.bank}
   const absence=absenceHoursOnDate(d);
@@ -363,7 +360,7 @@ function settings(){
  const prevListHtml=(state.previousSalaries||[]).length
   ?state.previousSalaries.map((x,i)=>`<div class="row" style="gap:10px;align-items:center"><span><b>${eur(num(x.base))}</b> · Turno ${escapeHtml(x.shift)} · ${escapeHtml(x.seniority)} diut.<br><small class="muted">Meses: ${escapeHtml((x.months||[]).join(', '))}</small></span><button type="button" data-delete-prev="${i}" style="border:0;border-radius:8px;background:#ffe8e6;color:#a52a2a;padding:8px 10px;cursor:pointer">Eliminar</button></div>`).join('')
   :'<p class="hint">Sem salários base antigos registados. Os meses sem registo usam o salário base atual.</p>';
- return `<h1>Definições</h1><form id="settingsForm"><div class="card"><label>Salário base atual (€)</label><input name="base" inputmode="decimal" value="${s.base}"><label>Número de diuturnidades (42,81 € cada)</label><select name="seniority">${options(0,4,s.seniority)}</select><label>Turno</label><select name="shift">${[1,2,4,5].map(x=>`<option value="${x}" ${+s.shift===x?'selected':''}>Turno ${x}</option>`).join('')}</select><label>Situação fiscal</label><select name="marital">${['Não casado','Casado (1 titular)','Casado (2 titulares)'].map((x,i)=>`<option value="${i}" ${+s.marital===i?'selected':''}>${x}</option>`).join('')}</select><label>Dependentes</label><select name="depend">${options(0,5,s.depend)}</select><label>IRS Jovem</label><select name="youth" id="youth"><option value="false" ${s.youth!=='true'?'selected':''}>Não</option><option value="true" ${s.youth==='true'?'selected':''}>Sim</option></select><div id="youthFields"><label>Ano de IRS Jovem</label><select name="youthYear">${options(1,10,s.youthYear)}</select></div></div><p class="hint">IRS Jovem: simulação de retenção, sujeita a elegibilidade e limite anual de isenção. Não equivale à liquidação final.</p><label for="interfaceTheme">Interface</label><select name="interfaceTheme" id="interfaceTheme"><option value="modern" ${(!s.interfaceTheme||s.interfaceTheme==='modern')?'selected':''}>Modern Finance</option><option value="dark" ${s.interfaceTheme==='dark'?'selected':''}>Dark Premium</option><option value="emerald" ${s.interfaceTheme==='emerald'?'selected':''}>Emerald Mint</option><option value="ocean" ${s.interfaceTheme==='ocean'?'selected':''}>Ocean Breeze</option><option value="sunset" ${s.interfaceTheme==='sunset'?'selected':''}>Sunset Amber</option><option value="oled" ${s.interfaceTheme==='oled'?'selected':''}>Midnight OLED</option></select><button class="primary">Guardar definições</button></form><div class="card"><h2>Histórico salarial</h2><p class="hint">Salários Anteriores Anteriores.</p><div id="prevSalaryList">${prevListHtml}</div><form id="prevSalaryForm" style="margin-top:12px"><label>Antigo salário base (€)</label><input name="base" inputmode="decimal" value="${s.base}" required><label>Turno nesses meses</label><select name="shift">${[1,2,4,5].map(x=>`<option value="${x}" ${+s.shift===x?'selected':''}>Turno ${x}</option>`).join('')}</select><label>Diuturnidades nesses meses</label><select name="seniority">${options(0,4,s.seniority)}</select><label>Meses de calendário com este base antigo</label><div style="max-height:210px;overflow:auto;border:1px solid #c5d4e2;border-radius:10px;padding:8px 10px">${monthChoices}</div><button class="primary" type="submit">Adicionar base antigo</button></form></div><div class="card"><h2>Cópia de segurança</h2><button id="export" class="secondary">Exportar registos (JSON)</button><label>Importar registos</label><input id="import" type="file" accept=".json,application/json"></div><div class="card"><button type="button" id="openAbout" class="secondary" style="width:100%;padding:14px;font-weight:700">ℹ️ Sobre a aplicação</button></div><div class="card"><button type="button" id="resetAll" style="width:100%;padding:14px;border:1px solid #c0392b;border-radius:12px;background:#fff1f0;color:#a52720;font-weight:700">Repor aplicação</button></div>`;
+ return `<h1>Definições</h1><form id="settingsForm"><div class="card"><label>Salário base atual (€)</label><input name="base" inputmode="decimal" value="${s.base}"><label>Número de diuturnidades (42,81 € cada)</label><select name="seniority">${options(0,4,s.seniority)}</select><label>Turno</label><select name="shift">${[1,2,4,5].map(x=>`<option value="${x}" ${+s.shift===x?'selected':''}>Turno ${x}</option>`).join('')}</select><label>Situação fiscal</label><select name="marital">${['Não casado','Casado (1 titular)','Casado (2 titulares)'].map((x,i)=>`<option value="${i}" ${+s.marital===i?'selected':''}>${x}</option>`).join('')}</select><label>Dependentes</label><select name="depend">${options(0,5,s.depend)}</select><label>IRS Jovem</label><select name="youth" id="youth"><option value="false" ${s.youth!=='true'?'selected':''}>Não</option><option value="true" ${s.youth==='true'?'selected':''}>Sim</option></select><div id="youthFields"><label>Ano de IRS Jovem</label><select name="youthYear">${options(1,10,s.youthYear)}</select></div></div><p class="hint">IRS Jovem: simulação de retenção, sujeita a elegibilidade e limite anual de isenção. Não equivale à liquidação final.</p><label for="interfaceTheme">Interface</label><select name="interfaceTheme" id="interfaceTheme"><option value="modern" ${(!s.interfaceTheme||s.interfaceTheme==='modern')?'selected':''}>Modern Finance</option><option value="dark" ${s.interfaceTheme==='dark'?'selected':''}>Dark Premium</option><option value="emerald" ${s.interfaceTheme==='emerald'?'selected':''}>Emerald Mint</option><option value="ocean" ${s.interfaceTheme==='ocean'?'selected':''}>Ocean Breeze</option><option value="sunset" ${s.interfaceTheme==='sunset'?'selected':''}>Sunset Amber</option><option value="oled" ${s.interfaceTheme==='oled'?'selected':''}>Midnight OLED</option></select><button class="primary">Guardar definições</button></form><div class="card"><h2>Histórico salarial</h2><p class="hint">Salários anteriores.</p><div id="prevSalaryList">${prevListHtml}</div><form id="prevSalaryForm" style="margin-top:12px"><label>Antigo salário base (€)</label><input name="base" inputmode="decimal" value="${s.base}" required><label>Turno nesses meses</label><select name="shift">${[1,2,4,5].map(x=>`<option value="${x}" ${+s.shift===x?'selected':''}>Turno ${x}</option>`).join('')}</select><label>Diuturnidades nesses meses</label><select name="seniority">${options(0,4,s.seniority)}</select><label>Meses de calendário com este base antigo</label><div style="max-height:210px;overflow:auto;border:1px solid #c5d4e2;border-radius:10px;padding:8px 10px">${monthChoices}</div><button class="primary" type="submit">Adicionar base antigo</button></form></div><div class="card"><h2>Cópia de segurança</h2><button id="export" class="secondary">Exportar registos (JSON)</button><label>Importar registos</label><input id="import" type="file" accept=".json,application/json"></div><div class="card"><button type="button" id="openAbout" class="secondary" style="width:100%;padding:14px;font-weight:700">ℹ️ Sobre a aplicação</button></div><div class="card"><button type="button" id="resetAll" style="width:100%;padding:14px;border:1px solid #c0392b;border-radius:12px;background:#fff1f0;color:#a52720;font-weight:700">Repor aplicação</button></div>`;
 }
 function showDay(k){
  const d=new Date(k+'T12:00:00'),sh=schedule(d),expected=rest(d)?'Folga':sh?clock(sh.start):'Sem horário';
@@ -398,7 +395,6 @@ function showDay(k){
  }
  if(a.status==='Trabalho suplementar'&&(!Number.isFinite(hval(a.extraStart))||num(a.duration)<=0||num(a.duration)>24))return alert('Indica hora e duração válidas');
  let entries=dayEntries(k).slice();
- // Only one all-day absence or FHD per day. Supplementary work can have several entries.
  if(!['Trabalho suplementar','FHD'].includes(a.status)&&entries.some((x,i)=>i!==editing&&x.status!=='Trabalho suplementar'))return alert('Já existe uma ocorrência de dia inteiro ou FHD. Edita ou elimina essa ocorrência primeiro.');
  if(a.status==='Férias'||a.status==='Falta'){ if(entries.some((x,i)=>i!==editing))return alert('Férias e faltas são registos de dia inteiro. Elimina primeiro as outras ocorrências.');}
  if(entries.some((x,i)=>i!==editing&&['Férias','Falta'].includes(x.status)))return alert('Este dia está marcado como férias ou falta.');
@@ -424,11 +420,68 @@ function simulateExtra(){
  $('#simResult').innerHTML='<div class="row"><span>Tipo de dia</span><strong>'+(rest(d)?'Folga':'Trabalho')+'</strong></div>'+row('Horas noturnas',result.night.toFixed(2)+' h')+row('Banco de horas',result.bank.toFixed(2)+' h')+row('Valor bruto adicional',eur(grossDelta))+row('Impacto líquido aproximado',eur(netDelta));
 }
 function resetAll(){
-   if(!confirm('Repor toda a aplicação? Serão apagados os registos, histórico salarial, banco de horas, férias e definições. Esta ação não pode ser anulada.'))return;
-   const answer=prompt('Para confirmar a reposição total, escreve REPOR:');
-   if(answer!=='REPOR')return;
-   localStorage.removeItem('meusalario_v1');
-   location.reload();
-  }
-  function resetMonth(){
- const y=month.getFullYear(),m=month.getMonth()+1,prefix
+ if(!confirm('Repor toda a aplicação? Serão apagados os registos, histórico salarial, banco de horas, férias e definições. Esta ação não pode ser anulada.'))return;
+ const answer=prompt('Para confirmar a reposição total, escreve REPOR:');
+ if(answer!=='REPOR')return;
+ localStorage.removeItem('meusalario_v1');
+ location.reload();
+}
+function resetMonth(){
+ const y=month.getFullYear(),m=month.getMonth()+1,prefix=mk(y,m)+'-';
+ const count=Object.keys(state.days).filter(k=>k.startsWith(prefix)).length;
+ const suggestions=num(state.suggestions[mk(y,m)]);
+ if(!count&&!suggestions){alert('Este mês já não tem registos para eliminar.');return}
+ if(!confirm(`Repor ${month.toLocaleDateString('pt-PT',{month:'long',year:'numeric'})}?\n\nSerão eliminados ${count} registo(s) do calendário e ${suggestions} sugestão(ões) de melhoria deste mês. Esta ação não pode ser anulada.`))return;
+ for(const k of Object.keys(state.days))if(k.startsWith(prefix))delete state.days[k];
+ delete state.suggestions[mk(y,m)];save();render();
+}
+function applyInterface(){
+ const theme=['modern','dark','emerald','ocean','sunset','oled'].includes(state.settings.interfaceTheme)?state.settings.interfaceTheme:'modern';
+ document.documentElement.setAttribute('data-salary-interface',theme);
+ let el=document.getElementById('astra-interface-style');
+ if(!el){el=document.createElement('style');el.id='astra-interface-style';document.head.appendChild(el)}
+ el.textContent=`
+ :root{--bg:#eaf1f8;--card:#fff;--ink:#1a3149;--muted:#677c8e;--primary:#123d70;--hero2:#246caa;--line:#e9eef4;--radius:18px;--shadow:0 3px 14px #173f6c12}
+ body{background:var(--bg)!important;color:var(--ink)!important}main{color:var(--ink)!important}
+ .card{background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:var(--radius)!important;box-shadow:var(--shadow)!important}
+ .hero{background:linear-gradient(125deg,var(--primary),var(--hero2))!important;color:#fff!important}.hero .muted{color:#e2eefb!important}
+ .muted,.hint{color:var(--muted)!important}.row{border-color:var(--line)!important}header{background:var(--primary)!important}
+ nav,nav button{background:var(--card)!important;color:var(--muted)!important}nav button.active{color:var(--primary)!important}
+ .primary{background:var(--primary)!important;color:#fff!important}
+ .secondary{background:var(--line)!important;color:var(--primary)!important}
+ input,select,textarea{background:var(--card)!important;color:var(--ink)!important;border-color:var(--line)!important}
+ .sheet{background:var(--card)!important;color:var(--ink)!important}
+ .day.work{background:#e3e7eb!important;color:#16304a!important}.day.rest{background:#ffc988!important;color:#16304a!important}
+ .day.holiday{background:#fff09c!important;color:#16304a!important}.day.absent{background:#ffabab!important;color:#16304a!important}
+ .day.vacation{background:#b9ebc7!important;color:#16304a!important}.day.extra{background:#a8ceff!important;color:#16304a!important}
+ html[data-salary-interface=dark]{--bg:#0b1420;--card:#172536;--ink:#e8f0fb;--muted:#b0c4db;--primary:#173e74;--hero2:#2867bd;--line:#30445b;--radius:18px;--shadow:none}
+ html[data-salary-interface=dark] .hero{background:linear-gradient(135deg,#142e59,#2867bd)!important}
+ html[data-salary-interface=dark] .day.work{background:#394758!important;color:#eaf1f8!important}
+ html[data-salary-interface=dark] .day.rest{background:#946330!important;color:white!important}
+ html[data-salary-interface=dark] .day.holiday{background:#a58b2f!important;color:white!important}
+ html[data-salary-interface=dark] .day.absent{background:#903e46!important;color:white!important}
+ html[data-salary-interface=dark] .day.vacation{background:#26754b!important;color:white!important}
+ html[data-salary-interface=dark] .day.extra{background:#275c9a!important;color:white!important}
+ html[data-salary-interface=emerald]{--bg:#e9f6f0;--card:#ffffff;--ink:#12382b;--muted:#52796b;--primary:#0f6b4e;--hero2:#1f9d74;--line:#d4ebe1;--radius:18px;--shadow:0 3px 14px #0f6b4e14}
+ html[data-salary-interface=ocean]{--bg:#e6f4f8;--card:#ffffff;--ink:#103547;--muted:#4d768a;--primary:#0b5e80;--hero2:#1992b8;--line:#d0e8f0;--radius:20px;--shadow:0 3px 14px #0b5e8014}
+ html[data-salary-interface=sunset]{--bg:#fbf3eb;--card:#ffffff;--ink:#3d2415;--muted:#87634d;--primary:#b84a1e;--hero2:#e07438;--line:#f0dfd1;--radius:18px;--shadow:0 3px 14px #b84a1e14}
+ html[data-salary-interface=oled]{--bg:#000000;--card:#111317;--ink:#f1f5f9;--muted:#94a3b8;--primary:#1d4ed8;--hero2:#3b82f6;--line:#232832;--radius:18px;--shadow:none}
+ html[data-salary-interface=oled] .day.work{background:#262b36!important;color:#f1f5f9!important}
+ html[data-salary-interface=oled] .day.rest{background:#8f5a24!important;color:#fff!important}
+ html[data-salary-interface=oled] .day.holiday{background:#9c8122!important;color:#fff!important}
+ html[data-salary-interface=oled] .day.absent{background:#8a303a!important;color:#fff!important}
+ html[data-salary-interface=oled] .day.vacation{background:#1d6b43!important;color:#fff!important}
+ html[data-salary-interface=oled] .day.extra{background:#1e4e8c!important;color:#fff!important}
+ `;
+}
+function about(){
+ const releases=[
+  {version:'9.8',notes:[['Fix','Substituído o feriado da Sexta-feira Santa pela Segunda-feira de Páscoa no calendário da fábrica.'],['Fix','Corrigida a contagem noturna nas transições entre férias e feriados, incluindo Natal e jornadas que atravessam a meia-noite.']]},
+  {version:'9.7',notes:[['Improve','Calendário com marcação diagonal de faltas remuneradas por horas e trabalho suplementar inferior a 3 horas.'],['Improve','Duas ocorrências no mesmo dia com cores distintas.']]},
+  {version:'9.6',notes:[['Add','Seleção múltipla de faltas com retribuição por dia completo ou por horas.'],['Add','Botão de reposição geral da aplicação com dupla confirmação.']]},
+  {version:'9.5',notes:[
+   ['Add','Contadores de visualizações totais e visitantes únicos com Google Analytics 4.'],
+   ['Add','Atualização diária automática das estatísticas.'],
+   ['Add','Consentimento para estatísticas de utilização.'],
+   ['Improve','Contadores posicionados acima do Histórico de versões.'],
+   ['Improve','Credenciais protegidas em GitHub Secrets.']
