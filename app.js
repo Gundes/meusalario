@@ -113,7 +113,6 @@ function factoryHolidays(source) {
 function schedule(d) {
   const s = +state.settings.shift, w = weekday(d);
   if (s === 0) {
-    // Turno Normal: Segunda a Sexta (1..5), 08:00 às 17:30 (9h30 de amplitude com 1h30 de pausa de almoço = 8h úteis)
     if (w >= 1 && w <= 5) {
       return { shift: 0, weekday: w, start: 8, end: 17.5, breakHours: 1.5, night: 0 };
     }
@@ -471,7 +470,6 @@ function baseMonth(y, m) {
     const base = num(monthly.base), seniority = num(monthly.seniority) * 42.81;
     let regularHours = 0, nightPay = 0, extra = 0, extraNight = 0, bank = 0, absence = 0, absenceHours = 0, scheduledHours = 0, shiftDed = 0, allWorkDays = 0, allWorkPay = 0;
     const d = new Date(y, m - 2, 16), end = new Date(y, m - 1, 15);
-    // Turno Normal (shift === '0') NÃO tem subsídio de turno.
     const monthlyShiftPay = +monthly.shift === 0 ? 0 : (base + seniority) * 0.1;
     const premium = +monthly.shift === 4 ? 125 : 0;
 
@@ -899,7 +897,6 @@ function feedbackView() {
           <small class="muted">${escapeHtml(item.date)}</small>
         </div>
         <span style="font-size:13px">${escapeHtml(item.message)}</span>
-        <small class="muted">Estado: ${item.sentRemote ? 'Enviada para Google Sheets' : 'Guardada localmente'}</small>
       </div>`).join('')
     : '<p class="hint">Ainda não enviaste nenhuma sugestão.</p>';
 
@@ -1529,10 +1526,22 @@ function about() {
         ['Add', 'Assistente IA integrado para esclarecer dúvidas sobre os cálculos da aplicação.']
       ]
     },
-    { version: '9.8', notes: [['Fix', 'Substituído o feriado da Sexta-feira Santa pela Segunda-feira de Páscoa no calendário da fábrica.'], ['Fix', 'Corrigida a contagem noturna nas transições entre férias e feriados, incluindo Natal e jornadas que atravessam a meia-noite.']] }
+    { version: '9.8', notes: [['Fix', 'Substituído o feriado da Sexta-feira Santa pela Segunda-feira de Páscoa no calendário da fábrica.'], ['Fix', 'Corrigida a contagem noturna nas transições entre férias e feriados, incluindo Natal e jornadas que atravessam a meia-noite.']] },
+    { version: '9.7', notes: [['Improve', 'Calendário com marcação diagonal de faltas remuneradas por horas e trabalho suplementar inferior a 3 horas.'], ['Improve', 'Duas ocorrências no mesmo dia com cores distintas.']] },
+    { version: '9.6', notes: [['Add', 'Seleção múltipla de faltas com retribuição por dia completo ou por horas.'], ['Add', 'Botão de reposição geral da aplicação com dupla confirmação.']] },
+    {
+      version: '9.5',
+      notes: [
+        ['Add', 'Contadores de visualizações totais e visitantes únicos com Google Analytics 4.'],
+        ['Add', 'Atualização diária automática das estatísticas.'],
+        ['Add', 'Consentimento para estatísticas de utilização.'],
+        ['Improve', 'Contadores posicionados acima do Histórico de versões.'],
+        ['Improve', 'Credenciais protegidas em GitHub Secrets.']
+      ]
+    }
   ];
   const releaseNotes = notes => notes.map(([type, text]) => `<p style="margin:8px 0"><b>${type}</b> - ${text}</p>`).join('');
-  return `<h1>Acerca da aplicação</h1><div class="card" style="text-align:center"><div style="font-size:48px">💶</div><h2 style="margin:8px 0">Meu Salário</h2><b>Release 10.3 · Órion 🌌</b><p class="muted">Versão 10.3.0</p></div><div class="card">${row('Criado e desenvolvido por', 'Helder Carvalho')}${row('Idealizado por', 'Pedro Macedo')}${row('Testado por', 'Mario Silva')}${row('Plataformas', 'Android · iPhone · Web')}${row('Alojamento', 'GitHub Pages')}${row('GitHub', '<a href="https://github.com/Gundes" target="_blank" rel="noopener noreferrer">Gundes</a>')}</div><div class="card"><h2>Histórico de versões</h2><h3>Release atual · 10.3</h3>${releaseNotes(releases[0].notes)}<h3>Versões anteriores</h3>${releases.slice(1).map(r => `<details style="border-bottom:1px solid #dde5ee;padding:11px 0"><summary style="cursor:pointer;font-weight:700">Release ${r.version}</summary><div style="padding:8px 0 2px 10px">${r.notes.length ? releaseNotes(r.notes) : '<p>Notas desta versão ainda não registadas.</p>'}</div></details>`).join('')}</div><div class="card"><h2>Privacidade</h2><p>Os registos de salário, calendário e preferências são guardados localmente no navegador deste dispositivo. Não existe sincronização automática entre dispositivos.</p><p>Limpar os dados do navegador pode eliminar os registos. Utiliza a opção de exportação nas Definições para guardar uma cópia de segurança.</p><p>O código da aplicação é publicado no GitHub Pages; os registos pessoais guardados no navegador não são incluídos nessa publicação.</p></div><button data-tab="home" class="primary" type="button">Voltar à página inicial</button>`;
+  return `<h1>Sobre a aplicação</h1><div class="card" style="text-align:center"><div style="font-size:48px">💶</div><h2 style="margin:8px 0">Meu Salário</h2><b>Release 10.3 · Órion 🌌</b><p class="muted">Versão 10.3.0</p></div><div class="card">${row('Criado e desenvolvido por', 'Helder Carvalho')}${row('Idealizado por', 'Pedro Macedo')}${row('Testado por', 'Mario Silva')}${row('Plataformas', 'Android · iPhone · Web')}${row('Alojamento', 'GitHub Pages')}${row('GitHub', '<a href="https://github.com/Gundes" target="_blank" rel="noopener noreferrer">Gundes</a>')}</div><div id="aboutAnalyticsCounters"></div><div class="card"><h2>Histórico de versões</h2><h3>Release atual · 10.3</h3>${releaseNotes(releases[0].notes)}<h3>Versões anteriores</h3>${releases.slice(1).map(r => `<details style="border-bottom:1px solid #dde5ee;padding:11px 0"><summary style="cursor:pointer;font-weight:700">Release ${r.version}</summary><div style="padding:8px 0 2px 10px">${r.notes.length ? releaseNotes(r.notes) : '<p>Notas desta versão ainda não registadas.</p>'}</div></details>`).join('')}</div><div class="card"><h2>Privacidade</h2><p>Os registos de salário, calendário e preferências são guardados localmente no navegador deste dispositivo. Não existe sincronização automática entre dispositivos.</p><p>Limpar os dados do navegador pode eliminar os registos. Utiliza a opção de exportação nas Definições para guardar uma cópia de segurança.</p><p>O código da aplicação é publicado no GitHub Pages; os registos pessoais guardados no navegador não são incluídos nessa publicação.</p></div><button data-tab="home" class="primary" type="button">Voltar à página inicial</button>`;
 }
 
 function bindBankEvents() {
