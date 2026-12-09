@@ -659,7 +659,7 @@ function home() {
   const vac = vacationStats(month.getFullYear());
   const bankSaldo = fhdBalance();
   return `${monthBar()}
-  <div class="card hero">
+  <div class="card hero" data-tab="salary" role="button" tabindex="0" title="Ver detalhes do salário" style="cursor:pointer">
     <div class="muted">SALÁRIO LÍQUIDO</div>
     <div class="big">${eur(c.net)}</div>
     ${row('Bruto', eur(c.gross))}
@@ -781,12 +781,6 @@ function simulatorView() {
     </select>
     <button id="simulate" class="primary" type="button">Calcular simulação</button>
     <div id="simResult" aria-live="polite" style="margin-top:12px"></div>
-  </div>
-  <div class="card">
-    <h3>Regras aplicadas na simulação</h3>
-    <p class="hint" style="margin:6px 0">• <b>Dia útil:</b> acréscimo de +42,5% (1,425x) +50% nas horas noturnas (22:00–07:00).</p>
-    <p class="hint" style="margin:6px 0">• <b>Dia de folga (Turno Normal, 1 e 2):</b> acréscimo de +70% (1,70x).</p>
-    <p class="hint" style="margin:6px 0">• <b>Dia de folga (Turnos 4 e 5):</b> 1.ª hora a 2,20x e restantes a 1,925x.</p>
   </div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
     <button type="button" class="secondary" data-tab="salary" style="margin:0;font-weight:700">💶 Detalhes salário</button>
@@ -1171,12 +1165,11 @@ function settings() {
     <label>Importar registos</label>
     <input id="import" type="file" accept=".json,application/json">
   </div>
-  <div class="card" style="display:grid;gap:8px">
-    <button type="button" data-tab="feedback" class="secondary" style="width:100%;padding:14px;font-weight:700">💡 Enviar sugestão de melhoria para a app</button>
-    <button type="button" id="openAbout" class="secondary" style="width:100%;padding:14px;font-weight:700">ℹ️ Acerca da aplicação</button>
-  </div>
   <div class="card">
     <button type="button" id="resetAll" style="width:100%;padding:14px;border:1px solid #c0392b;border-radius:12px;background:#fff1f0;color:#a52720;font-weight:700">Repor aplicação</button>
+  </div>
+  <div class="card">
+    <button type="button" data-tab="home" class="primary" style="width:100%;margin:0">Voltar à página inicial</button>
   </div>`;
 }
 
@@ -1539,7 +1532,7 @@ function about() {
     { version: '9.8', notes: [['Fix', 'Substituído o feriado da Sexta-feira Santa pela Segunda-feira de Páscoa no calendário da fábrica.'], ['Fix', 'Corrigida a contagem noturna nas transições entre férias e feriados, incluindo Natal e jornadas que atravessam a meia-noite.']] }
   ];
   const releaseNotes = notes => notes.map(([type, text]) => `<p style="margin:8px 0"><b>${type}</b> - ${text}</p>`).join('');
-  return `<h1>Acerca da aplicação</h1><div class="card" style="text-align:center"><div style="font-size:48px">💶</div><h2 style="margin:8px 0">Meu Salário</h2><b>Release 10.3 · Órion 🌌</b><p class="muted">Versão 10.3.0</p></div><div class="card">${row('Criado e desenvolvido por', 'Helder Carvalho')}${row('Idealizado por', 'Pedro Macedo')}${row('Testado por', 'Mario Silva')}${row('Plataformas', 'Android · iPhone · Web')}${row('Alojamento', 'GitHub Pages')}${row('GitHub', '<a href="https://github.com/Gundes" target="_blank" rel="noopener noreferrer">Gundes</a>')}</div><div class="card"><h2>Histórico de versões</h2><h3>Release atual · 10.3</h3>${releaseNotes(releases[0].notes)}<h3>Versões anteriores</h3>${releases.slice(1).map(r => `<details style="border-bottom:1px solid #dde5ee;padding:11px 0"><summary style="cursor:pointer;font-weight:700">Release ${r.version}</summary><div style="padding:8px 0 2px 10px">${r.notes.length ? releaseNotes(r.notes) : '<p>Notas desta versão ainda não registadas.</p>'}</div></details>`).join('')}</div><div class="card"><h2>Privacidade</h2><p>Os registos de salário, calendário e preferências são guardados localmente no navegador deste dispositivo. Não existe sincronização automática entre dispositivos.</p><p>Limpar os dados do navegador pode eliminar os registos. Utiliza a opção de exportação nas Definições para guardar uma cópia de segurança.</p><p>O código da aplicação é publicado no GitHub Pages; os registos pessoais guardados no navegador não são incluídos nessa publicação.</p></div><button id="backToSettings" class="primary" type="button">Voltar às Definições</button>`;
+  return `<h1>Acerca da aplicação</h1><div class="card" style="text-align:center"><div style="font-size:48px">💶</div><h2 style="margin:8px 0">Meu Salário</h2><b>Release 10.3 · Órion 🌌</b><p class="muted">Versão 10.3.0</p></div><div class="card">${row('Criado e desenvolvido por', 'Helder Carvalho')}${row('Idealizado por', 'Pedro Macedo')}${row('Testado por', 'Mario Silva')}${row('Plataformas', 'Android · iPhone · Web')}${row('Alojamento', 'GitHub Pages')}${row('GitHub', '<a href="https://github.com/Gundes" target="_blank" rel="noopener noreferrer">Gundes</a>')}</div><div class="card"><h2>Histórico de versões</h2><h3>Release atual · 10.3</h3>${releaseNotes(releases[0].notes)}<h3>Versões anteriores</h3>${releases.slice(1).map(r => `<details style="border-bottom:1px solid #dde5ee;padding:11px 0"><summary style="cursor:pointer;font-weight:700">Release ${r.version}</summary><div style="padding:8px 0 2px 10px">${r.notes.length ? releaseNotes(r.notes) : '<p>Notas desta versão ainda não registadas.</p>'}</div></details>`).join('')}</div><div class="card"><h2>Privacidade</h2><p>Os registos de salário, calendário e preferências são guardados localmente no navegador deste dispositivo. Não existe sincronização automática entre dispositivos.</p><p>Limpar os dados do navegador pode eliminar os registos. Utiliza a opção de exportação nas Definições para guardar uma cópia de segurança.</p><p>O código da aplicação é publicado no GitHub Pages; os registos pessoais guardados no navegador não são incluídos nessa publicação.</p></div><button data-tab="home" class="primary" type="button">Voltar à página inicial</button>`;
 }
 
 function bindBankEvents() {
@@ -1592,10 +1585,22 @@ function render() {
       month = new Date(month.getFullYear(), month.getMonth() + Number(b.dataset.move), 1);
       render();
     });
-    v.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
-      tab = b.dataset.tab;
-      render();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    v.querySelectorAll('[data-tab]').forEach(b => {
+      b.onclick = () => {
+        tab = b.dataset.tab;
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+      if (b.hasAttribute('tabindex')) {
+        b.onkeydown = ev => {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            tab = b.dataset.tab;
+            render();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        };
+      }
     });
     v.querySelectorAll('[data-day]').forEach(b => b.onclick = () => {
       if (multiSelect) {
@@ -1658,7 +1663,7 @@ function render() {
           save();
           render();
           const st = $('#feedbackStatus');
-          if (st) st.innerHTML = '<p style="color:#0f6b4e;font-weight:700">Obrigado! A tua sugestão foi registada sem qualquer dado pessoal associado.</p>';
+          if (st) st.innerHTML = '<p style="color:#0f6b4e;font-weight:700">Obrigado! A tua sugestão foi registada com sucesso!</p>';
         };
       }
     }
@@ -1719,14 +1724,7 @@ function render() {
       v.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { annualMode = b.dataset.mode; render(); });
     }
 
-    if (tab === 'about') {
-      const backBtn = $('#backToSettings');
-      if (backBtn) backBtn.onclick = () => { tab = 'settings'; render(); };
-    }
-
     if (tab === 'settings') {
-      const aboutButton = $('#openAbout');
-      if (aboutButton) aboutButton.onclick = () => { tab = 'about'; render(); };
       const resetButton = $('#resetAll');
       if (resetButton) resetButton.onclick = resetAll;
 
