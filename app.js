@@ -861,10 +861,10 @@ function home() {
   <div class="card">
     <b>Período de cálculo</b>
     <p>16 do mês anterior a 15 deste mês</p>
-    ${state.settings.mealAllowance === 'true' ? row('Subsídio alimentação (' + c.mealDays.toFixed(2).replace(/\.00$/, '') + ' d)', eur(c.mealPay)) : ''}
+    ${state.settings.mealAllowance === 'true' && (c.mealPay > 0 || c.mealDays > 0) ? row('Subsídio alimentação (' + c.mealDays.toFixed(2).replace(/\.00$/, '') + ' d)', eur(c.mealPay)) : ''}
     ${row('Saldo banco de horas', bankSaldo.toFixed(2) + ' h')}
     ${row('Férias disponíveis (' + month.getFullYear() + ')', vac.left + ' dias')}
-    ${row('Sugestões', eur(c.suggestionPay))}
+    ${c.suggestionPay > 0 ? row('Sugestões', eur(c.suggestionPay)) : ''}
     ${row('Regime / Turno', shiftLabel(state.settings.shift))}
   </div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
@@ -1013,23 +1013,24 @@ function salary() {
   const prevEnd = new Date(y, m - 1, 0).getDate();
   const mmCurr = String(m).padStart(2, '0');
   const mmPrev = String(prevRef.getMonth() + 1).padStart(2, '0');
+  const hasMeal = state.settings.mealAllowance === 'true' && (c.mealPay > 0 || c.mealDays > 0);
 
   return `${monthBar()}<h1>Detalhes do vencimento</h1>
   <div class="card">
     ${row('Salário base', eur(c.base))}
-    ${row('Diuturnidades', eur(c.seniority))}
+    ${c.seniority > 0 ? row('Diuturnidades', eur(c.seniority)) : ''}
     ${row('Subsídio de turno', +state.settings.shift === 0 ? 'Não aplicável (0,00 €)' : eur(c.shiftPay))}
-    ${row('Subsídio de alimentação (' + c.mealDays.toFixed(2).replace(/\.00$/, '') + ' d)', eur(c.mealPay))}
-    ${state.settings.mealAllowance === 'true' ? row('↳ Isento IRS (6,15 €/d) / Sujeito IRS (2,35 €/d)', `${eur(c.mealExemptPay)} / ${eur(c.mealTaxablePay)}`) : ''}
+    ${hasMeal ? row('Subsídio de alimentação (' + c.mealDays.toFixed(2).replace(/\.00$/, '') + ' d)', eur(c.mealPay)) : ''}
+    ${hasMeal ? row('↳ Isento IRS (6,15 €/d) / Sujeito IRS (2,35 €/d)', `${eur(c.mealExemptPay)} / ${eur(c.mealTaxablePay)}`) : ''}
     ${row('Noturnas regulares (' + c.regularHours.toFixed(2) + ' h)', eur(c.nightPay))}
     ${row(`Noturnas 16–${prevEnd}/${mmPrev} (${c.prevHalfNightHours.toFixed(2)} h)`, eur(c.prevHalfNightPay))}
     ${row(`Noturnas 01–15/${mmCurr} (${c.currHalfNightHours.toFixed(2)} h)`, eur(c.currHalfNightPay))}
-    ${row('Noturnas suplementares', c.extraNight.toFixed(2) + ' h')}
-    ${row('Prémio 4.º turno', eur(c.premium))}
-    ${row('Trabalho suplementar pago', eur(c.extra))}
-    ${row('Sugestões de melhoria', eur(c.suggestionPay))}
-    ${row('Faltas (' + c.absenceHours.toFixed(2) + ' h)', '-' + eur(c.absence))}
-    ${row('Ajuste subsídio de turno', '-' + eur(c.shiftDed))}
+    ${c.extraNight > 0 ? row('Noturnas suplementares', c.extraNight.toFixed(2) + ' h') : ''}
+    ${c.premium > 0 ? row('Prémio 4.º turno', eur(c.premium)) : ''}
+    ${c.extra > 0 ? row('Trabalho suplementar pago', eur(c.extra)) : ''}
+    ${c.suggestionPay > 0 ? row('Sugestões de melhoria', eur(c.suggestionPay)) : ''}
+    ${(c.absenceHours > 0 || c.absence > 0) ? row('Faltas (' + c.absenceHours.toFixed(2) + ' h)', '-' + eur(c.absence)) : ''}
+    ${c.shiftDed > 0 ? row('Ajuste subsídio de turno', '-' + eur(c.shiftDed)) : ''}
     ${c.subsidy ? row('Subsídio ' + (month.getMonth() === 6 ? 'de férias' : 'de Natal'), eur(c.subsidy)) : ''}
     ${row('Bruto', eur(c.gross))}
   </div>
@@ -1570,12 +1571,6 @@ function extractMentionedMonths(normalizedQuestion) {
   return unique;
 }
 
-function resolveTargetMonth(normalizedQuestion) {
-  const found = extractMentionedMonths(normalizedQuestion);
-  if (found.length) return found[0];
-  return { y: month.getFullYear(), m: month.getMonth() + 1, explicit: false };
-}
-
 function aiActionButtonsHtml({ targetTab = null, tabLabel = '', targetMonth = null } = {}) {
   const allowed = ['salary', 'calendar', 'simulator', 'bank', 'vacations', 'annual', 'compare', 'settings'];
   const btns = [];
@@ -1664,7 +1659,7 @@ function answerCalculationQuestion(question) {
       const appVal = isGross ? c.gross : c.net;
       const diff = Math.round((cleanNum - appVal) * 100) / 100;
       const labelType = isGross ? 'bruto' : 'líquido';
-      aiFollowUps = ['Resumo do mês', 'Como calculas o IRS?', 'Subsídio alimentação', 'Ocorrências do mês'];
+      aiFollowUps = ['Resumo do mês', 'Como calculas o IRS?', 'Ocorrências do mês'];
       return `${topAlert}<b>Conferência de recibo (${monthLabel} · ${labelType}):</b><br>• <b>Recibo:</b> ${eur(cleanNum)}<br>• <b>App:</b> ${eur(appVal)}<br>• <b>Diferença:</b> <b>${fmtSignedEur(diff)}</b> ${Math.abs(diff) <= 1 ? '(arredondamento normal)' : '(verifica noturnas, subsídio de alimentação ou escalão IRS)'}${aiActionButtonsHtml({ targetTab: 'salary', tabLabel: 'Conferir Detalhe', targetMonth: target })}`;
     }
   }
@@ -1718,8 +1713,19 @@ function answerCalculationQuestion(question) {
   if (q.includes('resumo') || q.includes('tudo deste mes') || q.includes('balanco')) {
     const vac = vacationStats(y);
     const hols = periodHolidays(y, m);
+    const hasMeal = s.mealAllowance === 'true' && (c.mealPay > 0 || c.mealDays > 0);
     aiFollowUps = ['Julho vs agosto', 'Conferir recibo', 'Feriados do mês', 'Perfil ativo'];
-    return `${topAlert}<b>Resumo · ${monthLabel}</b><br>• <b>Líquido:</b> ${eur(c.net)} (Bruto: ${eur(c.gross)})<br>• <b>Descontos:</b> SS ${eur(c.ss)} + IRS ${eur(c.irs)}<br>• <b>Noturnas:</b> ${(c.regularHours + c.extraNight).toFixed(2)} h (${eur(c.nightPay)})<br>• <b>Suplementar:</b> ${eur(c.extra)} + ${c.bank.toFixed(2)} h banco<br>• <b>Alimentação:</b> ${eur(c.mealPay)} (${c.mealDays.toFixed(2).replace(/\.00$/, '')} d)<br>• <b>Faltas:</b> ${c.absenceHours.toFixed(2)} h (-${eur(c.absence + c.shiftDed)})<br>• <b>Feriados no período:</b> ${hols.length} | <b>Banco:</b> ${bankSaldo.toFixed(2)} h | <b>Férias:</b> ${vac.left} d${aiActionButtonsHtml({ targetTab: 'salary', tabLabel: 'Ver Detalhes', targetMonth: target })}`;
+    const lines = [
+      `${topAlert}<b>Resumo · ${monthLabel}</b>`,
+      `• <b>Líquido:</b> ${eur(c.net)} (Bruto: ${eur(c.gross)})`,
+      `• <b>Descontos:</b> SS ${eur(c.ss)} + IRS ${eur(c.irs)}`,
+      `• <b>Noturnas:</b> ${(c.regularHours + c.extraNight).toFixed(2)} h (${eur(c.nightPay)})`
+    ];
+    if (c.extra > 0 || c.bank > 0) lines.push(`• <b>Suplementar:</b> ${eur(c.extra)} + ${c.bank.toFixed(2)} h banco`);
+    if (hasMeal) lines.push(`• <b>Alimentação:</b> ${eur(c.mealPay)} (${c.mealDays.toFixed(2).replace(/\.00$/, '')} d)`);
+    if (c.absenceHours > 0 || c.absence > 0) lines.push(`• <b>Faltas:</b> ${c.absenceHours.toFixed(2)} h (-${eur(c.absence + c.shiftDed)})`);
+    lines.push(`• <b>Feriados no período:</b> ${hols.length} | <b>Banco:</b> ${bankSaldo.toFixed(2)} h | <b>Férias:</b> ${vac.left} d`);
+    return `${lines.join('<br>')}${aiActionButtonsHtml({ targetTab: 'salary', tabLabel: 'Ver Detalhes', targetMonth: target })}`;
   }
 
   // 6. Perfil ativo e origem no histórico salarial
@@ -1733,7 +1739,7 @@ function answerCalculationQuestion(question) {
 
   // 7. Regras e limites usados pela app
   if (q.includes('regra') || q.includes('limite') || q.includes('multiplicador') || q.includes('como funciona')) {
-    aiFollowUps = ['Resumo do mês', 'Subsídio alimentação', 'Feriados do mês', 'Simular 3h extra'];
+    aiFollowUps = ['Resumo do mês', 'Feriados do mês', 'Simular 3h extra'];
     return `${topAlert}<b>Regras principais do Meu Salário:</b><br>• <b>Período:</b> dia 16 do mês anterior a dia 15 do mês atual.<br>• <b>Noturnas (22:00–07:00):</b> +50% sobre o valor/hora.<br>• <b>Suplementar:</b> 1,425x em dia útil (+0,5x noturno); 1,70x em folga (1.º/2.º/Normal) ou 2,20x na 1.ªh e 1,925x seguintes (3.º/4.º/5.º).<br>• <b>Alimentação:</b> 8,50 €/dia (6,15 € isentos + 2,35 € sujeitos a IRS).<br>• <b>Subsídios:</b> férias (julho) e Natal (novembro) = média bruta dos 3 meses anteriores.<br>• <b>Sugestões:</b> até 5/mês (30,00 € cada).`;
   }
 
@@ -1756,7 +1762,7 @@ function answerCalculationQuestion(question) {
       const daysCount = matchDays ? num(matchDays[1]) : 1;
       const hoursPerDay = (+s.shift === 3 || +s.shift === 4) ? 7.5 : +s.shift === 5 ? 6.6 : 8;
       const lostBase = Math.round(daysCount * hoursPerDay * rate * 100) / 100;
-      const lostMeal = s.mealAllowance === 'true' && s.mealAllowanceDays === 'all' ? Math.round(daysCount * MEAL_ALLOWANCE_PER_DAY * 100) / 100 : 0;
+      const lostMeal = s.mealAllowance === 'true' && s.mealAllowanceDays === 'all' && c.mealPay > 0 ? Math.round(daysCount * MEAL_ALLOWANCE_PER_DAY * 100) / 100 : 0;
       const totalLost = lostBase + lostMeal;
       aiFollowUps = ['Resumo do mês', 'Ocorrências do mês', 'Simular 3h extra', 'Banco de horas'];
       return `${topAlert}<b>Faltar ${daysCount} dia(s) em ${monthLabel}: -${eur(totalLost)} brutos</b>.<br>• Base: -${eur(lostBase)} (${(daysCount * hoursPerDay).toFixed(2)}h × ${eur(rate)})${lostMeal ? `<br>• Alimentação: -${eur(lostMeal)}` : ''}${aiActionButtonsHtml({ targetTab: 'calendar', tabLabel: 'Ir para Calendário', targetMonth: target })}`;
@@ -1780,18 +1786,33 @@ function answerCalculationQuestion(question) {
     return `${topAlert}<b>Ocorrências em ${monthLabel}:</b><br>• <b>Suplementar:</b> ${occ.extras.length ? occ.extras.join(', ') : 'nenhum'}<br>• <b>Faltas / FHD:</b> ${occ.faltas.length ? occ.faltas.join(', ') : 'nenhuma'}<br>• <b>Férias:</b> ${occ.ferias.length ? occ.ferias.join(', ') : 'nenhuma'}${aiActionButtonsHtml({ targetTab: 'calendar', tabLabel: 'Abrir Calendário', targetMonth: target })}`;
   }
 
-  // 11. Passo a passo de cálculo
+  // 11. Passo a passo de cálculo (inclui sempre o salário base no IRS e omite alimentação se não existir)
   if (q.includes('como chegaste') || q.includes('como calculas') || q.includes('passo a passo') || q.includes('explica')) {
     if (q.includes('noturn')) {
       aiFollowUps = ['Como calculas o IRS?', 'Noturnas do mês', 'Feriados do mês', 'Resumo do mês'];
-      return `${topAlert}<b>Cálculo das noturnas (${monthLabel}):</b><br>• <b>Valor/hora:</b> ${eur(rate)} (${shiftLabel(s.shift)})<br>• <b>Horas regulares:</b> ${c.regularHours.toFixed(2)} h × ${eur(rate)} × 0,5 = <b>${eur(c.nightPay)}</b>${aiActionButtonsHtml({ targetTab: 'salary', tabLabel: 'Ver Salário', targetMonth: target })}`;
+      return `${topAlert}<b>Cálculo das noturnas (${monthLabel}):</b><br>• <b>Salário base:</b> ${eur(c.base)} (${shiftLabel(s.shift)}, valor/hora ${eur(rate)})<br>• <b>Horas regulares:</b> ${c.regularHours.toFixed(2)} h × ${eur(rate)} × 0,5 = <b>${eur(c.nightPay)}</b>${aiActionButtonsHtml({ targetTab: 'salary', tabLabel: 'Ver Salário', targetMonth: target })}`;
     }
     if (q.includes('suplementar') || q.includes('extra')) {
       aiFollowUps = ['Simular 3h extra', 'Regras da app', 'Banco de horas', 'Resumo do mês'];
-      return `${topAlert}<b>Cálculo do suplementar (${monthLabel}):</b><br>• <b>Hora base:</b> ${eur(rate)}<br>• <b>Pago:</b> ${eur(c.extra)} (${c.extraDays} dia(s)) | <b>Banco:</b> ${c.bank.toFixed(2)} h${aiActionButtonsHtml({ targetTab: 'simulator', tabLabel: 'Abrir Simulador', targetMonth: target })}`;
+      return `${topAlert}<b>Cálculo do suplementar (${monthLabel}):</b><br>• <b>Salário base:</b> ${eur(c.base)} (hora base ${eur(rate)})<br>• <b>Pago:</b> ${eur(c.extra)} (${c.extraDays} dia(s)) | <b>Banco:</b> ${c.bank.toFixed(2)} h${aiActionButtonsHtml({ targetTab: 'simulator', tabLabel: 'Abrir Simulador', targetMonth: target })}`;
     }
-    aiFollowUps = ['Subsídio alimentação', 'Resumo do mês', 'Perfil ativo', 'Conferir recibo'];
-    return `${topAlert}<b>Cálculo do IRS (${monthLabel} · ${eur(c.irs)}):</b><br>• <b>Base sem noturnas:</b> ${eur(Math.max(0, c.gross - c.subsidy - c.nightPay - c.mealExemptPay))} (isenta ${eur(c.mealExemptPay)} de alimentação)<br>• <b>Noturnas 16–fim:</b> ${eur(c.prevHalfNightPay)} × ~${c.prevNightRatePct}% = <b>${eur(c.prevNightIrs)}</b><br>• <b>Noturnas 01–15:</b> ${eur(c.currHalfNightPay)} × ~${c.currNightRatePct}% = <b>${eur(c.currNightIrs)}</b><br>• <b>SS (11%):</b> ${eur(c.ss)}${aiActionButtonsHtml({ targetTab: 'salary', tabLabel: 'Ver Salário', targetMonth: target })}`;
+    const prevRef = new Date(y, m - 2, 1);
+    const prevEnd = new Date(y, m - 1, 0).getDate();
+    const mmCurr = String(m).padStart(2, '0');
+    const mmPrev = String(prevRef.getMonth() + 1).padStart(2, '0');
+    const hasMeal = s.mealAllowance === 'true' && (c.mealPay > 0 || c.mealDays > 0);
+    const baseWithoutNight = Math.max(0, c.gross - c.subsidy - c.nightPay - c.mealExemptPay);
+    const compParts = [`base ${eur(c.base)}`, shiftLabel(s.shift)];
+    if (c.seniority > 0) compParts.push(`diuturnidades ${eur(c.seniority)}`);
+    if (c.shiftPay > 0) compParts.push(`subs. turno ${eur(c.shiftPay)}`);
+    if (c.premium > 0) compParts.push(`prémio 4.º turno ${eur(c.premium)}`);
+    if (hasMeal) compParts.push(`alimentação sujeita a IRS ${eur(c.mealTaxablePay)} (isento ${eur(c.mealExemptPay)})`);
+    if (c.extra > 0) compParts.push(`suplementar ${eur(c.extra)}`);
+    if (c.suggestionPay > 0) compParts.push(`sugestões ${eur(c.suggestionPay)}`);
+    if (c.absence > 0) compParts.push(`faltas -${eur(c.absence)}`);
+    if (c.shiftDed > 0) compParts.push(`ajuste turno -${eur(c.shiftDed)}`);
+    aiFollowUps = ['Resumo do mês', 'Perfil ativo', 'Conferir recibo'];
+    return `${topAlert}<b>Passo a passo do IRS (${eur(c.irs)}) em ${monthLabel}:</b><br>1. <b>Base tributável sem noturnas (${eur(baseWithoutNight)}):</b> inclui ${compParts.join(' · ')}.<br>2. <b>Noturnas 16–${prevEnd}/${mmPrev} (${eur(c.prevHalfNightPay)}):</b> taxa ~${c.prevNightRatePct}% = <b>${eur(c.prevNightIrs)}</b>.<br>3. <b>Noturnas 01–15/${mmCurr} (${eur(c.currHalfNightPay)}):</b> taxa ~${c.currNightRatePct}% = <b>${eur(c.currNightIrs)}</b>.<br>4. <b>Total IRS:</b> <b>${eur(c.irs)}</b> | <b>SS (11%):</b> <b>${eur(c.ss)}</b>${aiActionButtonsHtml({ targetTab: 'salary', tabLabel: 'Ver Salário', targetMonth: target })}`;
   }
 
   // 12. Subsídio de alimentação detalhado
@@ -1800,6 +1821,9 @@ function answerCalculationQuestion(question) {
     const modeLabel = MEAL_DAY_OPTIONS.find(o => o.value === s.mealAllowanceDays)?.label || 'Todos os dias';
     if (s.mealAllowance !== 'true') {
       return `${topAlert}<b>Subsídio de alimentação em ${monthLabel}: 0,00 €</b> (desativado nas Definições).${aiActionButtonsHtml({ targetTab: 'settings', tabLabel: 'Ativar nas Definições' })}`;
+    }
+    if (!(c.mealPay > 0 || c.mealDays > 0)) {
+      return `${topAlert}<b>Subsídio de alimentação em ${monthLabel}: 0,00 €</b> (sem dias elegíveis neste período).${aiActionButtonsHtml({ targetTab: 'calendar', tabLabel: 'Abrir Calendário', targetMonth: target })}`;
     }
     return `${topAlert}<b>Subsídio de alimentação (${monthLabel}): ${eur(c.mealPay)}</b><br>• <b>Dias:</b> ${c.mealDays.toFixed(2).replace(/\.00$/, '')} d (modo: ${modeLabel})<br>• <b>Isento IRS (6,15 €/d):</b> ${eur(c.mealExemptPay)}<br>• <b>Sujeito IRS (2,35 €/d):</b> ${eur(c.mealTaxablePay)}${aiActionButtonsHtml({ targetTab: 'salary', tabLabel: 'Ver Salário', targetMonth: target })}`;
   }
@@ -2170,6 +2194,16 @@ function applyInterface() {
 function about() {
   const releases = [
     {
+      version: '11.3',
+      notes: [
+        ['Add', 'Comparação direta de dois meses no chat do Assistente de Cálculos (ex.: "julho vs agosto" ou "diferença do mês passado para este"), médias e picos anuais, consulta de feriados da fábrica no mês e respostas sobre perfil ativo e regras da aplicação.'],
+        ['Add', 'Persistência do histórico do chat durante a sessão entre mudanças de ecrã, botão Limpar na conversa, atalhos para mudar o mês ativo e abrir o ecrã relevante, conferência de recibo no chat e simulação de objetivos líquidos e horas/faltas.'],
+        ['Improve', 'Passo a passo do IRS na IA passa a incluir o salário base (e respetivas parcelas ativas), omitindo o subsídio de alimentação quando não há subsídio no período.'],
+        ['Improve', 'Detalhes do vencimento e Início passam a ocultar rubricas a zero (diuturnidades, subsídio de alimentação sem valor, prémio 4.º turno, noturnas suplementares, trabalho suplementar pago, sugestões, faltas e ajuste de turno).'],
+        ['Improve', 'Respostas do Assistente de Cálculos reestruturadas em português de Portugal de forma mais curta, direta e estruturada.']
+      ]
+    },
+    {
       version: '11.2',
       notes: [
         ['Add', 'Novo 3° Turno (segunda a quinta das 23:00 às 06:00 e sexta das 23:00 às 08:30, divisor 37,5h) e nomenclatura atualizada para 1° Turno, 2° Turno, 3° Turno, 4° Turno e 5° Turno.'],
@@ -2227,7 +2261,7 @@ function about() {
     }
   ];
   const releaseNotes = notes => notes.map(([type, text]) => `<p style="margin:8px 0"><b>${type}</b> - ${text}</p>`).join('');
-  return `<h1>Sobre a aplicação</h1><div class="card" style="text-align:center"><div style="display:flex;justify-content:center;align-items:center;min-height:56px">${appLogoMarkup(52)}</div><h2 style="margin:8px 0">Meu Salário</h2><b>Release 11.2 · Horizon 🌅</b><p class="muted">Versão 11.2.4</p></div><div class="card">${row('Criado e desenvolvido por', 'Helder Carvalho')}${row('Idealizado por', 'Pedro Macedo')}${row('Testado por', 'Mario Silva')}${row('Plataformas', 'Android · iPhone · Web')}${row('Alojamento', 'GitHub Pages')}${row('GitHub', '<a href="https://github.com/Gundes" target="_blank" rel="noopener noreferrer">Gundes</a>')}</div><div id="aboutAnalyticsCounters"></div><div class="card"><h2>Histórico de versões</h2><h3>Release atual · 11.2</h3>${releaseNotes(releases[0].notes)}<h3>Versões anteriores</h3>${releases.slice(1).map(r => `<details style="border-bottom:1px solid #dde5ee;padding:11px 0"><summary style="cursor:pointer;font-weight:700">Release ${r.version}</summary><div style="padding:8px 0 2px 10px">${r.notes.length ? releaseNotes(r.notes) : '<p>Notas desta versão ainda não registadas.</p>'}</div></details>`).join('')}</div><div class="card"><h2>Privacidade</h2><p>Os registos de salário, calendário e preferências são guardados localmente no navegador deste dispositivo. Não existe sincronização automática entre dispositivos.</p><p>Limpar os dados do navegador pode eliminar os registos. Utiliza a opção de exportação nas Definições para guardar uma cópia de segurança.</p><p>O código da aplicação é publicado no GitHub Pages; os registos pessoais guardados no navegador não são incluídos nessa publicação.</p></div><button data-tab="home" class="primary" type="button">Voltar à página inicial</button>`;
+  return `<h1>Sobre a aplicação</h1><div class="card" style="text-align:center"><div style="display:flex;justify-content:center;align-items:center;min-height:56px">${appLogoMarkup(52)}</div><h2 style="margin:8px 0">Meu Salário</h2><b>Release 11.3 · Horizon 🌅</b><p class="muted">Versão 11.3.1</p></div><div class="card">${row('Criado e desenvolvido por', 'Helder Carvalho')}${row('Idealizado por', 'Pedro Macedo')}${row('Testado por', 'Mario Silva')}${row('Plataformas', 'Android · iPhone · Web')}${row('Alojamento', 'GitHub Pages')}${row('GitHub', '<a href="https://github.com/Gundes" target="_blank" rel="noopener noreferrer">Gundes</a>')}</div><div id="aboutAnalyticsCounters"></div><div class="card"><h2>Histórico de versões</h2><h3>Release atual · 11.3</h3>${releaseNotes(releases[0].notes)}<h3>Versões anteriores</h3>${releases.slice(1).map(r => `<details style="border-bottom:1px solid #dde5ee;padding:11px 0"><summary style="cursor:pointer;font-weight:700">Release ${r.version}</summary><div style="padding:8px 0 2px 10px">${r.notes.length ? releaseNotes(r.notes) : '<p>Notas desta versão ainda não registadas.</p>'}</div></details>`).join('')}</div><div class="card"><h2>Privacidade</h2><p>Os registos de salário, calendário e preferências são guardados localmente no navegador deste dispositivo. Não existe sincronização automática entre dispositivos.</p><p>Limpar os dados do navegador pode eliminar os registos. Utiliza a opção de exportação nas Definições para guardar uma cópia de segurança.</p><p>O código da aplicação é publicado no GitHub Pages; os registos pessoais guardados no navegador não são incluídos nessa publicação.</p></div><button data-tab="home" class="primary" type="button">Voltar à página inicial</button>`;
 }
 
 function bindBankEvents() {
@@ -2359,7 +2393,7 @@ function render() {
                 method: 'POST',
                 mode: 'no-cors',
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ ...entry, appVersion: '11.2.4' })
+                body: JSON.stringify({ ...entry, appVersion: '11.3.1' })
               });
               entry.sentRemote = true;
             } catch {}
