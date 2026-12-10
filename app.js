@@ -28,6 +28,7 @@ const MEAL_DAY_OPTIONS = [
   { value: '4', label: '4 dias' },
   { value: 'all', label: 'Todos os dias' }
 ];
+const VALID_LAYOUTS = ['default', 'minimal', 'analytical', 'calendar_first', 'grouped', 'airy'];
 
 const DEFAULT_RULES = { schedules: [], tax: [[[0, 0, 0, 0, 0, 0, 0, 0]], [[0, 0, 0, 0, 0, 0, 0, 0]]], holidays: {} };
 
@@ -45,6 +46,7 @@ state.settings = {
   depend: '0',
   youth: 'false',
   youthYear: '1',
+  interfaceLayout: 'default',
   ...(state.settings && typeof state.settings === 'object' ? state.settings : {})
 };
 if (!VALID_SHIFTS.includes(+state.settings.shift)) {
@@ -52,6 +54,9 @@ if (!VALID_SHIFTS.includes(+state.settings.shift)) {
 }
 if (!['1', '2', '3', '4', 'all'].includes(String(state.settings.mealAllowanceDays))) {
   state.settings.mealAllowanceDays = 'all';
+}
+if (!VALID_LAYOUTS.includes(state.settings.interfaceLayout)) {
+  state.settings.interfaceLayout = 'default';
 }
 state.days = (state.days && typeof state.days === 'object') ? state.days : {};
 state.suggestions = (state.suggestions && typeof state.suggestions === 'object') ? state.suggestions : {};
@@ -768,43 +773,133 @@ function nightHoursByHalf(y = month.getFullYear(), m = month.getMonth() + 1) {
   return { first, second, total: first + second };
 }
 
+function miniHomeCalendarHtml() {
+  const y = month.getFullYear(), m = month.getMonth(), offset = weekday(new Date(y, m, 1)) - 1, count = new Date(y, m + 1, 0).getDate();
+  let cells = '';
+  for (let i = 0; i < offset; i++) cells += '<span class="day blank"></span>';
+  for (let n = 1; n <= count; n++) {
+    const d = new Date(y, m, n), k = key(d), cls = dayTileClass(d, k);
+    cells += `<button type="button" class="day ${cls}" data-day="${k}" style="${dayTileStyle(k)}">${n}</button>`;
+  }
+  return `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <b>📅 Marcação rápida</b>
+      <small class="muted">Toca num dia para registar</small>
+    </div>
+    <div class="week">${['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map(x => `<span>${x}</span>`).join('')}</div>
+    <div class="days">${cells}</div>
+    <div class="legend" style="margin-top:8px">${[['#e3e7eb', 'Trabalho'], ['#ffc988', 'Folga'], ['#fff09c', 'Feriado'], ['#ffabab', 'Falta'], ['#b9ebc7', 'Férias'], ['#a8ceff', 'Suplementar']].map(([c, t]) => `<span><i class="dot" style="background:${c}"></i>${t}</span>`).join('')}</div>
+  </div>`;
+}
+
 function home() {
   const c = calc();
   const vac = vacationStats(month.getFullYear());
   const bankSaldo = fhdBalance();
+  const layout = state.settings.interfaceLayout || 'default';
   const badges = [];
   if (month.getMonth() === 6) badges.push('Inclui Subsídio de férias');
   if (month.getMonth() === 10) badges.push('Inclui Subsídio de Natal');
+
+  // 1. Modo Foco / Minimalista: destaca o líquido e as ações principais sem ruído visual
+  if (layout === 'minimal') {
+    return `${monthBar()}
+    <div class="card hero" data-tab="salary" role="button" tabindex="0" title="Ver detalhes do salário" style="cursor:pointer;text-align:center;padding:28px 18px">
+      <div class="muted" style="letter-spacing:1.2px;font-size:12px">SALÁRIO LÍQUIDO</div>
+      <div class="big" style="font-size:40px;margin:10px 0">${eur(c.net)}</div>
+      <div style="opacity:.88;font-size:13px">Bruto ${eur(c.gross)} · Descontos ${eur(c.ss + c.irs)}</div>
+      ${badges.length ? `<div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:12px">${badges.map(b => `<span style="background:rgba(255,255,255,.18);color:#fff;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600">${escapeHtml(b)}</span>`).join('')}</div>` : ''}
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
+      <button class="primary" data-tab="calendar" style="margin:0">📅 Calendário</button>
+      <button class="secondary" data-tab="salary" style="margin:0;font-weight:700">💶 Detalhes</button>
+    </div>`;
+  }
+
+  // 2. Modo Analítico / Tabela: vista compacta tipo extrato com alinhamento numérico rigoroso
+  if (layout === 'analytical') {
+    const n = nightHoursByHalf();
+    return `${monthBar()}
+    <div class="card" style="padding:12px 14px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--line);padding-bottom:8px;margin-bottom:6px">
+        <span class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase">Resumo Financeiro (${shiftLabel(state.settings.shift)})</span>
+        <strong style="font-size:20px;color:var(--primary);font-variant-numeric:tabular-nums">${eur(c.net)}</strong>
+      </div>
+      <div class="analytical-table">
+        ${row('Salário base + Diuturnidades', eur(c.base + c.seniority))}
+        ${row('Subsídio de turno / Prémio', eur(c.shiftPay + c.premium))}
+        ${row(`Horas noturnas (${(c.regularHours + c.extraNight).toFixed(2)} h · 16–fim: ${n.first.toFixed(2)}h | 01–15: ${n.second.toFixed(2)}h)`, eur(c.nightPay))}
+        ${row('Trabalho suplementar pago', eur(c.extra))}
+        ${state.settings.mealAllowance === 'true' ? row(`Subsídio alimentação (${c.mealDays.toFixed(2).replace(/\.00$/, '')} d)`, eur(c.mealPay)) : ''}
+        ${c.subsidy ? row('Subsídio extraordinário', eur(c.subsidy)) : ''}
+        ${row('Total Bruto', eur(c.gross))}
+        ${row('Segurança Social (11%)', '-' + eur(c.ss))}
+        ${row('Retenção IRS', '-' + eur(c.irs))}
+        ${row('Saldo Banco de Horas / Férias', `${bankSaldo.toFixed(2)} h · ${vac.left} d`)}
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px">
+      <button class="primary" data-tab="calendar" style="margin:0;padding:10px 6px;font-size:12px">📅 Calendário</button>
+      <button class="secondary" data-tab="salary" style="margin:0;padding:10px 6px;font-size:12px;font-weight:700">📄 Extrato</button>
+      <button class="secondary" data-tab="simulator" style="margin:0;padding:10px 6px;font-size:12px;font-weight:700">⏱️ Simular</button>
+    </div>`;
+  }
+
+  // 3. Modo Calendário-Primeiro: calendário interativo no topo + barra compacta de valores
+  if (layout === 'calendar_first') {
+    return `${monthBar()}
+    ${miniHomeCalendarHtml()}
+    <div class="card hero" data-tab="salary" role="button" tabindex="0" title="Ver detalhes do salário" style="cursor:pointer;padding:14px 16px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <div class="muted" style="font-size:11px">LÍQUIDO ESTIMADO</div>
+          <div style="font-size:24px;font-weight:800">${eur(c.net)}</div>
+        </div>
+        <div style="text-align:right;font-size:12px;line-height:1.5">
+          <div>Bruto: <b>${eur(c.gross)}</b></div>
+          <div>Noturnas: <b>${(c.regularHours + c.extraNight).toFixed(2)} h</b> · Extra: <b>${eur(c.extra)}</b></div>
+        </div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+      <button class="secondary" data-tab="salary" style="margin:0;font-weight:700">💶 Detalhes salário</button>
+      <button class="secondary" data-tab="simulator" style="margin:0;font-weight:700">⏱️ Simular extra</button>
+    </div>`;
+  }
+
+  // Padrão, Superfície Agrupada e Arejado (usam a mesma estrutura base adaptada por CSS estrutural)
   return `${monthBar()}
-  <div class="card hero" data-tab="salary" role="button" tabindex="0" title="Ver detalhes do salário" style="cursor:pointer">
-    <div class="muted">SALÁRIO LÍQUIDO</div>
-    <div class="big">${eur(c.net)}</div>
-    ${row('Bruto', eur(c.gross))}
-    ${row('Descontos', eur(c.ss + c.irs))}
-    ${badges.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${badges.map(b => `<span style="background:rgba(255,255,255,.18);color:#fff;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600">${escapeHtml(b)}</span>`).join('')}</div>` : ''}
-  </div>
-  <div class="grid">
-    <div class="card">
-      <span class="muted">🌙 Noturnas totais</span>
-      <div class="metric">${(c.regularHours + c.extraNight).toFixed(2)} h</div>
-      ${(() => {
-        const n = nightHoursByHalf(), p = new Date(month.getFullYear(), month.getMonth(), 0);
-        return `<div style="margin-top:9px;font-size:12px;line-height:1.7"><div>16–${String(p.getDate()).padStart(2, '0')}/${String(p.getMonth() + 1).padStart(2, '0')}: <b>${n.first.toFixed(2)} h</b></div><div>01–15/${String(month.getMonth() + 1).padStart(2, '0')}: <b>${n.second.toFixed(2)} h</b></div></div>`;
-      })()}
+  <div class="home-surface-wrapper">
+    <div class="card hero" data-tab="salary" role="button" tabindex="0" title="Ver detalhes do salário" style="cursor:pointer">
+      <div class="muted">SALÁRIO LÍQUIDO</div>
+      <div class="big">${eur(c.net)}</div>
+      ${row('Bruto', eur(c.gross))}
+      ${row('Descontos', eur(c.ss + c.irs))}
+      ${badges.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${badges.map(b => `<span style="background:rgba(255,255,255,.18);color:#fff;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600">${escapeHtml(b)}</span>`).join('')}</div>` : ''}
+    </div>
+    <div class="grid">
+      <div class="card">
+        <span class="muted">🌙 Noturnas totais</span>
+        <div class="metric">${(c.regularHours + c.extraNight).toFixed(2)} h</div>
+        ${(() => {
+          const n = nightHoursByHalf(), p = new Date(month.getFullYear(), month.getMonth(), 0);
+          return `<div style="margin-top:9px;font-size:12px;line-height:1.7"><div>16–${String(p.getDate()).padStart(2, '0')}/${String(p.getMonth() + 1).padStart(2, '0')}: <b>${n.first.toFixed(2)} h</b></div><div>01–15/${String(month.getMonth() + 1).padStart(2, '0')}: <b>${n.second.toFixed(2)} h</b></div></div>`;
+        })()}
+      </div>
+      <div class="card">
+        <span class="muted">⏱ Suplementar</span>
+        <div class="metric">${eur(c.extra)}</div>
+      </div>
     </div>
     <div class="card">
-      <span class="muted">⏱ Suplementar</span>
-      <div class="metric">${eur(c.extra)}</div>
+      <b>Período de cálculo</b>
+      <p>16 do mês anterior a 15 deste mês</p>
+      ${state.settings.mealAllowance === 'true' ? row('Subsídio alimentação (' + c.mealDays.toFixed(2).replace(/\.00$/, '') + ' d)', eur(c.mealPay)) : ''}
+      ${row('Saldo banco de horas', bankSaldo.toFixed(2) + ' h')}
+      ${row('Férias disponíveis (' + month.getFullYear() + ')', vac.left + ' dias')}
+      ${row('Sugestões', eur(c.suggestionPay))}
+      ${row('Regime / Turno', shiftLabel(state.settings.shift))}
     </div>
-  </div>
-  <div class="card">
-    <b>Período de cálculo</b>
-    <p>16 do mês anterior a 15 deste mês</p>
-    ${state.settings.mealAllowance === 'true' ? row('Subsídio alimentação (' + c.mealDays.toFixed(2).replace(/\.00$/, '') + ' d)', eur(c.mealPay)) : ''}
-    ${row('Saldo banco de horas', bankSaldo.toFixed(2) + ' h')}
-    ${row('Férias disponíveis (' + month.getFullYear() + ')', vac.left + ' dias')}
-    ${row('Sugestões', eur(c.suggestionPay))}
-    ${row('Regime / Turno', shiftLabel(state.settings.shift))}
   </div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
     <button class="primary" data-tab="calendar" style="margin:0">📅 Calendário</button>
@@ -1265,15 +1360,27 @@ function settings() {
       </div>
     </div>
     <p>IRS Jovem: simulação de retenção, sujeita a elegibilidade e limite anual de isenção. Não equivale à liquidação final.</p>
-    <label for="interfaceTheme">Interface</label>
-    <select name="interfaceTheme" id="interfaceTheme">
-      <option value="modern" ${(!s.interfaceTheme || s.interfaceTheme === 'modern') ? 'selected' : ''}>Modern Finance</option>
-      <option value="dark" ${s.interfaceTheme === 'dark' ? 'selected' : ''}>Dark Premium</option>
-      <option value="emerald" ${s.interfaceTheme === 'emerald' ? 'selected' : ''}>Emerald Mint</option>
-      <option value="ocean" ${s.interfaceTheme === 'ocean' ? 'selected' : ''}>Ocean Breeze</option>
-      <option value="sunset" ${s.interfaceTheme === 'sunset' ? 'selected' : ''}>Sunset Amber</option>
-      <option value="oled" ${s.interfaceTheme === 'oled' ? 'selected' : ''}>Midnight OLED</option>
-    </select>
+    <div class="card">
+      <h2>Aparência e Estrutura</h2>
+      <label for="interfaceTheme">Paleta de cores</label>
+      <select name="interfaceTheme" id="interfaceTheme">
+        <option value="modern" ${(!s.interfaceTheme || s.interfaceTheme === 'modern') ? 'selected' : ''}>Modern Finance</option>
+        <option value="dark" ${s.interfaceTheme === 'dark' ? 'selected' : ''}>Dark Premium</option>
+        <option value="emerald" ${s.interfaceTheme === 'emerald' ? 'selected' : ''}>Emerald Mint</option>
+        <option value="ocean" ${s.interfaceTheme === 'ocean' ? 'selected' : ''}>Ocean Breeze</option>
+        <option value="sunset" ${s.interfaceTheme === 'sunset' ? 'selected' : ''}>Sunset Amber</option>
+        <option value="oled" ${s.interfaceTheme === 'oled' ? 'selected' : ''}>Midnight OLED</option>
+      </select>
+      <label for="interfaceLayout">Estilo de interface (estrutura)</label>
+      <select name="interfaceLayout" id="interfaceLayout">
+        <option value="default" ${(!s.interfaceLayout || s.interfaceLayout === 'default') ? 'selected' : ''}>Padrão (Equilibrado)</option>
+        <option value="minimal" ${s.interfaceLayout === 'minimal' ? 'selected' : ''}>Modo Foco / Minimalista</option>
+        <option value="analytical" ${s.interfaceLayout === 'analytical' ? 'selected' : ''}>Modo Analítico / Tabela</option>
+        <option value="calendar_first" ${s.interfaceLayout === 'calendar_first' ? 'selected' : ''}>Modo Calendário-Primeiro</option>
+        <option value="grouped" ${s.interfaceLayout === 'grouped' ? 'selected' : ''}>Superfície Agrupada</option>
+        <option value="airy" ${s.interfaceLayout === 'airy' ? 'selected' : ''}>Arejado / Conforto</option>
+      </select>
+    </div>
     <button class="primary">Guardar definições</button>
   </form>
   <div class="card">
@@ -1724,7 +1831,9 @@ function resetMonth() {
 
 function applyInterface() {
   const theme = ['modern', 'dark', 'emerald', 'ocean', 'sunset', 'oled'].includes(state.settings.interfaceTheme) ? state.settings.interfaceTheme : 'modern';
+  const layout = VALID_LAYOUTS.includes(state.settings.interfaceLayout) ? state.settings.interfaceLayout : 'default';
   document.documentElement.setAttribute('data-salary-interface', theme);
+  document.documentElement.setAttribute('data-salary-layout', layout);
   let el = document.getElementById('astra-interface-style');
   if (!el) {
     el = document.createElement('style');
@@ -1745,6 +1854,27 @@ function applyInterface() {
  .day.work{background:#e3e7eb!important;color:#16304a!important}.day.rest{background:#ffc988!important;color:#16304a!important}
  .day.holiday{background:#fff09c!important;color:#16304a!important}.day.absent{background:#ffabab!important;color:#16304a!important}
  .day.vacation{background:#b9ebc7!important;color:#16304a!important}.day.extra{background:#a8ceff!important;color:#16304a!important}
+
+ /* Estilos estruturais de interface */
+ html[data-salary-layout=analytical] .card{border-radius:10px!important;padding:12px!important;margin-bottom:8px!important;box-shadow:none!important}
+ html[data-salary-layout=analytical] .row{padding:6px 0!important;font-size:13px!important;font-variant-numeric:tabular-nums}
+ html[data-salary-layout=analytical] .row strong{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px!important}
+ html[data-salary-layout=analytical] h1{font-size:18px!important;margin:8px 0!important}
+
+ html[data-salary-layout=grouped] .home-surface-wrapper{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:20px!important;overflow:hidden;box-shadow:var(--shadow)!important;margin-bottom:10px}
+ html[data-salary-layout=grouped] .home-surface-wrapper .card{border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;margin:0!important}
+ html[data-salary-layout=grouped] .home-surface-wrapper .grid{gap:0!important}
+ html[data-salary-layout=grouped] .home-surface-wrapper .grid .card:first-child{border-right:1px solid var(--line)!important}
+
+ html[data-salary-layout=airy] main{font-size:16px!important;line-height:1.65!important}
+ html[data-salary-layout=airy] .card{padding:22px!important;margin-bottom:16px!important;border-radius:24px!important}
+ html[data-salary-layout=airy] .row{padding:12px 0!important;font-size:15px!important}
+ html[data-salary-layout=airy] button.primary,html[data-salary-layout=airy] button.secondary{padding:16px 18px!important;font-size:15px!important;border-radius:16px!important}
+ html[data-salary-layout=airy] input,html[data-salary-layout=airy] select{padding:14px!important;font-size:16px!important}
+
+ html[data-salary-layout=minimal] .card{box-shadow:none!important}
+ html[data-salary-layout=calendar_first] .day{min-height:38px!important;font-weight:700!important}
+
  html[data-salary-interface=dark]{--bg:#0b1420;--card:#172536;--ink:#e8f0fb;--muted:#b0c4db;--primary:#173e74;--hero2:#2867bd;--line:#30445b;--radius:18px;--shadow:none}
  html[data-salary-interface=dark] .hero{background:linear-gradient(135deg,#142e59,#2867bd)!important}
  html[data-salary-interface=dark] .day.work{background:#394758!important;color:#eaf1f8!important}
@@ -1772,7 +1902,7 @@ function about() {
       version: '11.2',
       notes: [
         ['Add', 'Novo 3° Turno (segunda a quinta das 23:00 às 06:00 e sexta das 23:00 às 08:30, divisor 37,5h) e nomenclatura atualizada para 1° Turno, 2° Turno, 3° Turno, 4° Turno e 5° Turno.'],
-        ['Improve', 'Subsídio de alimentação de 8,50 €/dia com 6,15 € isentos de IRS e 2,35 € tributados no IRS, além de botão rápido para limpar o histórico da AI.']
+        ['Improve', 'Subsídio de alimentação de 8,50 €/dia com 6,15 € isentos de IRS e 2,35 € tributados no IRS, além de novos modos estruturais de interface nas Definições.']
       ]
     },
     {
@@ -1826,7 +1956,7 @@ function about() {
     }
   ];
   const releaseNotes = notes => notes.map(([type, text]) => `<p style="margin:8px 0"><b>${type}</b> - ${text}</p>`).join('');
-  return `<h1>Sobre a aplicação</h1><div class="card" style="text-align:center"><div style="font-size:48px">💶</div><h2 style="margin:8px 0">Meu Salário</h2><b>Release 11.2 · Horizon 🌅</b><p class="muted">Versão 11.2.3</p></div><div class="card">${row('Criado e desenvolvido por', 'Helder Carvalho')}${row('Idealizado por', 'Pedro Macedo')}${row('Testado por', 'Mario Silva')}${row('Plataformas', 'Android · iPhone · Web')}${row('Alojamento', 'GitHub Pages')}${row('GitHub', '<a href="https://github.com/Gundes" target="_blank" rel="noopener noreferrer">Gundes</a>')}</div><div id="aboutAnalyticsCounters"></div><div class="card"><h2>Histórico de versões</h2><h3>Release atual · 11.2</h3>${releaseNotes(releases[0].notes)}<h3>Versões anteriores</h3>${releases.slice(1).map(r => `<details style="border-bottom:1px solid #dde5ee;padding:11px 0"><summary style="cursor:pointer;font-weight:700">Release ${r.version}</summary><div style="padding:8px 0 2px 10px">${r.notes.length ? releaseNotes(r.notes) : '<p>Notas desta versão ainda não registadas.</p>'}</div></details>`).join('')}</div><div class="card"><h2>Privacidade</h2><p>Os registos de salário, calendário e preferências são guardados localmente no navegador deste dispositivo. Não existe sincronização automática entre dispositivos.</p><p>Limpar os dados do navegador pode eliminar os registos. Utiliza a opção de exportação nas Definições para guardar uma cópia de segurança.</p><p>O código da aplicação é publicado no GitHub Pages; os registos pessoais guardados no navegador não são incluídos nessa publicação.</p></div><button data-tab="home" class="primary" type="button">Voltar à página inicial</button>`;
+  return `<h1>Sobre a aplicação</h1><div class="card" style="text-align:center"><div style="font-size:48px">💶</div><h2 style="margin:8px 0">Meu Salário</h2><b>Release 11.2 · Horizon 🌅</b><p class="muted">Versão 11.2.4</p></div><div class="card">${row('Criado e desenvolvido por', 'Helder Carvalho')}${row('Idealizado por', 'Pedro Macedo')}${row('Testado por', 'Mario Silva')}${row('Plataformas', 'Android · iPhone · Web')}${row('Alojamento', 'GitHub Pages')}${row('GitHub', '<a href="https://github.com/Gundes" target="_blank" rel="noopener noreferrer">Gundes</a>')}</div><div id="aboutAnalyticsCounters"></div><div class="card"><h2>Histórico de versões</h2><h3>Release atual · 11.2</h3>${releaseNotes(releases[0].notes)}<h3>Versões anteriores</h3>${releases.slice(1).map(r => `<details style="border-bottom:1px solid #dde5ee;padding:11px 0"><summary style="cursor:pointer;font-weight:700">Release ${r.version}</summary><div style="padding:8px 0 2px 10px">${r.notes.length ? releaseNotes(r.notes) : '<p>Notas desta versão ainda não registadas.</p>'}</div></details>`).join('')}</div><div class="card"><h2>Privacidade</h2><p>Os registos de salário, calendário e preferências são guardados localmente no navegador deste dispositivo. Não existe sincronização automática entre dispositivos.</p><p>Limpar os dados do navegador pode eliminar os registos. Utiliza a opção de exportação nas Definições para guardar uma cópia de segurança.</p><p>O código da aplicação é publicado no GitHub Pages; os registos pessoais guardados no navegador não são incluídos nessa publicação.</p></div><button data-tab="home" class="primary" type="button">Voltar à página inicial</button>`;
 }
 
 function bindBankEvents() {
@@ -1897,7 +2027,7 @@ function render() {
       }
     });
     v.querySelectorAll('[data-day]').forEach(b => b.onclick = () => {
-      if (multiSelect) {
+      if (multiSelect && tab === 'calendar') {
         const k = b.dataset.day;
         if (selectedDays.has(k)) selectedDays.delete(k);
         else selectedDays.add(k);
@@ -1948,7 +2078,7 @@ function render() {
                 method: 'POST',
                 mode: 'no-cors',
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ ...entry, appVersion: '11.2.3' })
+                body: JSON.stringify({ ...entry, appVersion: '11.2.4' })
               });
               entry.sentRemote = true;
             } catch {}
@@ -2092,6 +2222,9 @@ function render() {
           raw.mealAllowance = raw.mealAllowance === 'true' ? 'true' : 'false';
           if (!['1', '2', '3', '4', 'all'].includes(String(raw.mealAllowanceDays))) {
             raw.mealAllowanceDays = 'all';
+          }
+          if (!VALID_LAYOUTS.includes(raw.interfaceLayout)) {
+            raw.interfaceLayout = 'default';
           }
           state.settings = { ...state.settings, ...raw };
           save();
