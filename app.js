@@ -9,14 +9,15 @@ const FEEDBACK_ENDPOINT = 'https://script.google.com/macros/s/AKfycbztO71UD4M4Za
 
 const SHIFT_OPTIONS = [
   { value: '0', label: 'Turno Normal' },
-  { value: '1', label: 'Turno 1' },
-  { value: '2', label: 'Turno 2' },
-  { value: '4', label: 'Turno 4' },
-  { value: '5', label: 'Turno 5' }
+  { value: '1', label: '1° Turno' },
+  { value: '2', label: '2° Turno' },
+  { value: '3', label: '3° Turno' },
+  { value: '4', label: '4° Turno' },
+  { value: '5', label: '5° Turno' }
 ];
-const VALID_SHIFTS = [0, 1, 2, 4, 5];
-const shiftLabel = v => (+v === 0 ? 'Turno Normal' : `Turno ${v}`);
-const shiftDivisor = v => (+v === 0 || +v <= 2 ? 40 : +v === 4 ? 37.5 : 33);
+const VALID_SHIFTS = [0, 1, 2, 3, 4, 5];
+const shiftLabel = v => (+v === 0 ? 'Turno Normal' : `${+v}° Turno`);
+const shiftDivisor = v => (+v <= 2 ? 40 : (+v === 3 || +v === 4) ? 37.5 : 33);
 const MEAL_ALLOWANCE_PER_DAY = 8.5;
 const MEAL_EXEMPT_PER_DAY = 6.15;
 const MEAL_TAXABLE_PER_DAY = Math.round((MEAL_ALLOWANCE_PER_DAY - MEAL_EXEMPT_PER_DAY) * 100) / 100; // 2,35 €
@@ -93,7 +94,7 @@ const weekday = d => (d.getDay() + 6) % 7 + 1;
 
 function rest(d) {
   const s = +state.settings.shift, w = weekday(d);
-  if (s === 0) return w === 6 || w === 7; // Turno Normal: folga sábado e domingo
+  if (s === 0 || s === 3) return w === 6 || w === 7; // Turno Normal e 3° Turno: folga sábado e domingo
   return s === 5 ? (w === 2 || w === 3) : s === 4 ? (w === 4 || w === 5) : (w === 6 || w === 7);
 }
 
@@ -126,6 +127,15 @@ function schedule(d) {
   if (s === 0) {
     if (w >= 1 && w <= 5) {
       return { shift: 0, weekday: w, start: 8, end: 17.5, breakHours: 1.5, night: 0 };
+    }
+    return null;
+  }
+  if (s === 3) {
+    if (w >= 1 && w <= 4) {
+      return { shift: 3, weekday: w, start: 23, end: 30, breakHours: 0, night: 7 };
+    }
+    if (w === 5) {
+      return { shift: 3, weekday: w, start: 23, end: 32.5, breakHours: 0, night: 8 };
     }
     return null;
   }
@@ -193,7 +203,7 @@ function absenceHoursOnDate(d) {
     const start = Math.max(0, sh.start - offset), end = Math.min(24, sh.end - offset);
     if (end <= start) continue;
     let hours = end - start;
-    if (offset === 24 && sh.end > 24) {
+    if (offset === 24 && sh.end > 24 && sh.shift !== 3) {
       hours -= Math.max(0, Math.min(end, 0.5) - Math.max(start, 0));
     }
     if (offset === 0 && sh.breakHours) {
@@ -256,7 +266,7 @@ function fhdHours(d) {
     end = Math.max(end, b);
   }
   const sh = schedule(d);
-  if (sh && sh.end > 24) {
+  if (sh && sh.end > 24 && sh.shift !== 3) {
     const pauseStart = 24, pauseEnd = 24.5;
     let overlap = 0;
     for (const [a, b] of intervals) overlap += Math.max(0, Math.min(b, pauseEnd) - Math.max(a, pauseStart));
@@ -305,7 +315,7 @@ function regular(d, e) {
     if (fhdIntervals(d).some(([a, b]) => mid >= a && mid < b)) continue;
     n += size;
   }
-  if (sh.end > 24) {
+  if (sh.end > 24 && sh.shift !== 3) {
     const next = new Date(d);
     next.setDate(next.getDate() + 1);
     const pauseStart = Math.max(begin, 24), pauseEnd = Math.min(sh.end, 24.5);
@@ -329,7 +339,7 @@ function supplement(d, e, rate) {
   const onRest = rest(d);
   let breakStart = Infinity, breakEnd = Infinity;
   if (onRest && e.breakPunch === true) {
-    breakStart = +state.settings.shift >= 4 ? Math.max(0, duration - 0.5) : Math.max(0, (duration - 0.5) / 2);
+    breakStart = +state.settings.shift >= 3 ? Math.max(0, duration - 0.5) : Math.max(0, (duration - 0.5) / 2);
     breakEnd = breakStart + 0.5;
   }
   let pay = 0, n = 0, worked = 0;
@@ -337,7 +347,7 @@ function supplement(d, e, rate) {
     const size = Math.min(0.25, duration - t), mid = t + size / 2;
     if (mid >= breakStart && mid < breakEnd) continue;
     const elapsed = worked;
-    const mult = onRest ? (+state.settings.shift >= 4 ? (elapsed < 1 ? 2.2 : 1.925) : 1.7) : (1.425 + (night(start + mid) ? 0.5 : 0));
+    const mult = onRest ? (+state.settings.shift >= 3 ? (elapsed < 1 ? 2.2 : 1.925) : 1.7) : (1.425 + (night(start + mid) ? 0.5 : 0));
     pay += size * mult * rate;
     worked += size;
     if (night(start + mid)) n += size;
@@ -530,7 +540,7 @@ function baseMonth(y, m) {
       const prior = schedule(prev);
       const todayScheduled = sh ? Math.max(0, Math.min(24, sh.end) - Math.max(0, sh.start) - (sh.breakHours || 0)) : 0;
       const yesterdayAfterMidnight = prior ? Math.max(0, Math.min(48, prior.end) - Math.max(24, prior.start)) : 0;
-      const breakHours = prior && prior.end > 24 ? Math.min(0.5, yesterdayAfterMidnight) : 0;
+      const breakHours = prior && prior.end > 24 && prior.shift !== 3 ? Math.min(0.5, yesterdayAfterMidnight) : 0;
       if (!rules?.holidays?.[k]) scheduledHours += todayScheduled + yesterdayAfterMidnight - breakHours;
       const missing = absenceHoursOnDate(d);
       if (missing > 0) {
@@ -1360,7 +1370,7 @@ function answerCalculationQuestion(question) {
     const matchDays = q.match(/(\d+(?:[.,]\d+)?)\s*dia/);
     if (q.includes('faltar')) {
       const daysCount = matchDays ? num(matchDays[1]) : 1;
-      const hoursPerDay = +s.shift === 4 ? 7.5 : +s.shift === 5 ? 6.6 : 8;
+      const hoursPerDay = (+s.shift === 3 || +s.shift === 4) ? 7.5 : +s.shift === 5 ? 6.6 : 8;
       const lostBase = Math.round(daysCount * hoursPerDay * rate * 100) / 100;
       const lostMeal = s.mealAllowance === 'true' && s.mealAllowanceDays === 'all' ? Math.round(daysCount * MEAL_ALLOWANCE_PER_DAY * 100) / 100 : 0;
       const totalLost = lostBase + lostMeal;
@@ -1369,7 +1379,7 @@ function answerCalculationQuestion(question) {
     }
     const simH = matchHours ? num(matchHours[1]) : 3;
     const isRest = q.includes('folga');
-    const mult = isRest ? (+s.shift >= 4 ? 1.925 : 1.7) : 1.425;
+    const mult = isRest ? (+s.shift >= 3 ? 1.925 : 1.7) : 1.425;
     const extraGross = Math.round(simH * rate * mult * 100) / 100;
     const baseWithoutSub = c.gross - c.subsidy - c.mealExemptPay;
     const newIrs = taxAfterYouth(irsFor(baseWithoutSub + extraGross), baseWithoutSub + extraGross) + (c.subsidy > 0 ? taxAfterYouth(irsFor(c.subsidy), c.subsidy) : 0);
@@ -1394,7 +1404,7 @@ function answerCalculationQuestion(question) {
     }
     if (q.includes('suplementar') || q.includes('extra')) {
       aiFollowUps = ['Simular 3h extra', 'Como calculas o IRS?', 'Quanto levo limpo', 'Banco de horas'];
-      return `${topAlert}<b>Passo a passo do suplementar (${eur(c.extra)}):</b><br>1. Valor/hora base: <b>${eur(rate)}</b><br>2. Dia útil: <code>1,425x</code> (+<code>0,5x</code> entre 22:00 e 07:00)<br>3. Folga: <code>1,70x</code> (Turnos 0/1/2) ou <code>2,20x</code> na 1.ª hora e <code>1,925x</code> nas restantes (Turnos 4/5)<br>4. Total pago no período: <b>${eur(c.extra)}</b> (${c.extraDays} dia(s)) + <b>${c.bank.toFixed(2)} h</b> em banco.`;
+      return `${topAlert}<b>Passo a passo do suplementar (${eur(c.extra)}):</b><br>1. Valor/hora base: <b>${eur(rate)}</b><br>2. Dia útil: <code>1,425x</code> (+<code>0,5x</code> entre 22:00 e 07:00)<br>3. Folga: <code>1,70x</code> (Turno Normal, 1° e 2° Turno) ou <code>2,20x</code> na 1.ª hora e <code>1,925x</code> nas restantes (3°, 4° e 5° Turno)<br>4. Total pago no período: <b>${eur(c.extra)}</b> (${c.extraDays} dia(s)) + <b>${c.bank.toFixed(2)} h</b> em banco.`;
     }
     aiFollowUps = ['Como calculas as noturnas?', 'Subsídio alimentação', 'Quanto levo limpo', 'Simular 3h extra'];
     return `${topAlert}<b>Passo a passo do IRS (${eur(c.irs)}) em ${monthLabel}:</b><br>1. Base tributável sem noturnas (${eur(Math.max(0, c.gross - c.subsidy - c.nightPay - c.mealExemptPay))}): inclui apenas <b>${eur(c.mealTaxablePay)}</b> (2,35 €/dia) do subsídio de alimentação e isenta <b>${eur(c.mealExemptPay)}</b> (6,15 €/dia).<br>2. Noturnas 16–fim mês anterior (${eur(c.prevHalfNightPay)}): taxa <b>~${c.prevNightRatePct}%</b> = <b>${eur(c.prevNightIrs)}</b>.<br>3. Noturnas 01–15 mês atual (${eur(c.currHalfNightPay)}): taxa <b>~${c.currNightRatePct}%</b> = <b>${eur(c.currNightIrs)}</b>.<br>4. Total IRS: <b>${eur(c.irs)}</b> | SS (11%): <b>${eur(c.ss)}</b>.`;
@@ -1405,9 +1415,9 @@ function answerCalculationQuestion(question) {
     const modeLabel = MEAL_DAY_OPTIONS.find(o => o.value === s.mealAllowanceDays)?.label || 'Todos os dias';
     return `${topAlert}<b>Subsídio de alimentação em ${monthLabel}: ${eur(c.mealPay)}</b> (${s.mealAllowance === 'true' ? `${c.mealDays.toFixed(2).replace(/\.00$/, '')} dia(s) · modo: ${modeLabel} · 8,50 €/dia: <b>${eur(c.mealExemptPay)}</b> (6,15 €/d) isentos de IRS e <b>${eur(c.mealTaxablePay)}</b> (2,35 €/d) taxados no IRS` : 'desativado nas Definições'}).`;
   }
-  if (q.includes('turno normal') || q.includes('08:00') || q.includes('17:30') || q.includes('subsidio de turno')) {
+  if (q.includes('turno normal') || q.includes('08:00') || q.includes('17:30') || q.includes('subsidio de turno') || q.includes('3° turno') || q.includes('3o turno')) {
     aiFollowUps = ['Valor/hora', 'Quanto levo limpo', 'Feriados', 'Ocorrências do mês'];
-    return `${topAlert}<b>Turno Normal: 08:00–17:30 (seg. a sex., 0,00 € subsídio de turno)</b>.<br>Nos Turnos 1, 2, 4 e 5 o subsídio de turno é <b>10%</b> sobre (Base + Diuturnidades), e o Turno 4 soma <b>125,00 €</b> de prémio.`;
+    return `${topAlert}<b>Turno Normal: 08:00–17:30 (seg. a sex., 0,00 € subsídio de turno)</b>.<br>O <b>3° Turno</b> trabalha de segunda a quinta das <b>23:00 às 06:00</b> e sexta das <b>23:00 às 08:30</b> (folga sáb./dom., divisor 37,5h). Nos turnos 1° a 5° o subsídio de turno é <b>10%</b> sobre (Base + Diuturnidades), e o 4° Turno soma <b>125,00 €</b> de prémio.`;
   }
   if (q.includes('valor hora') || q.includes('valor/hora') || q.includes('hora base')) {
     aiFollowUps = ['Como calculas as noturnas?', 'Simular 3h extra', 'Quanto levo limpo', 'Histórico'];
@@ -1746,8 +1756,8 @@ function about() {
     {
       version: '11.2',
       notes: [
-        ['Improve', 'Subsídio de alimentação de 8,50 €/dia com 6,15 € isentos de IRS e 2,35 € tributados no IRS, além de botão rápido para limpar o histórico da AI.'],
-        ['Improve', 'Assistente de cálculos com simulações rápidas no chat, leitura de ocorrências do mês selecionado, explicações passo a passo e informação sobre a equipa.']
+        ['Add', 'Novo 3° Turno (segunda a quinta das 23:00 às 06:00 e sexta das 23:00 às 08:30, divisor 37,5h) e nomenclatura atualizada para 1° Turno, 2° Turno, 3° Turno, 4° Turno e 5° Turno.'],
+        ['Improve', 'Subsídio de alimentação de 8,50 €/dia com 6,15 € isentos de IRS e 2,35 € tributados no IRS, além de botão rápido para limpar o histórico da AI.']
       ]
     },
     {
