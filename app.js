@@ -47,6 +47,9 @@ state.settings = {
   youthYear: '1',
   ...(state.settings && typeof state.settings === 'object' ? state.settings : {})
 };
+if (!VALID_SHIFTS.includes(+state.settings.shift)) {
+  state.settings.shift = '1';
+}
 if (!['1', '2', '3', '4', 'all'].includes(String(state.settings.mealAllowanceDays))) {
   state.settings.mealAllowanceDays = 'all';
 }
@@ -61,11 +64,11 @@ state.appFeedback = Array.isArray(state.appFeedback) ? state.appFeedback : [];
 let calendarAnnual = false, multiSelect = false, selectedDays = new Set();
 let prevExtraOpen = false;
 let aiChatOpen = false;
-const INITIAL_AI_FOLLOW_UPS = ['Quanto levo limpo', 'Ocorrências do mês', 'Simular 3h extra', 'Como calculas o IRS?'];
+const INITIAL_AI_FOLLOW_UPS = ['Quem criou a app?', 'Quanto levo limpo', 'Ocorrências do mês', 'Simular 3h extra'];
 const INITIAL_AI_MESSAGES = [
   {
     role: 'bot',
-    text: 'Olá! Sou o assistente de cálculos do Meu Salário. Pergunta-me sobre o mês selecionado, ocorrências registadas, simulações rápidas (ex.: "e se fizer 3h de extra?"), passo a passo dos cálculos ou sobre a equipa da app.'
+    text: 'Olá! Sou o assistente de cálculos do Meu Salário. Pergunta-me sobre o mês selecionado, ocorrências registadas, simulações rápidas (ex.: "e se fizer 3h de extra?"), passo a passo dos cálculos ou quem criou a app.'
   }
 ];
 let aiFollowUps = [...INITIAL_AI_FOLLOW_UPS];
@@ -396,9 +399,9 @@ function normalizePreviousSalaries() {
   for (const item of state.previousSalaries) {
     if (!item || typeof item !== 'object') continue;
     const baseVal = num(item.base);
-    const shiftVal = +item.shift;
-    const senVal = +item.seniority;
-    if (!(baseVal > 0) || !VALID_SHIFTS.includes(shiftVal) || ![0, 1, 2, 3, 4].includes(senVal)) continue;
+    const shiftVal = VALID_SHIFTS.includes(+item.shift) ? +item.shift : 1;
+    const senVal = Math.max(0, Math.min(4, Math.floor(num(item.seniority))));
+    if (!(baseVal > 0)) continue;
     const rawMonths = Array.isArray(item.months) ? item.months : [];
     const validMonths = [];
     for (const ym of rawMonths) {
@@ -1238,7 +1241,7 @@ function settings() {
       <select name="seniority">${options(0, 4, s.seniority)}</select>
       <label>Turno</label>
       <select name="shift">${shiftOpts(s.shift)}</select>
-      <label>Recebe subsídio de alimentação? (8,50 € / dia · 6,15 € isento IRS + 2,35 € sujeito IRS)</label>
+      <label>Recebe subsídio de alimentação?</label>
       <select name="mealAllowance" id="mealAllowance">
         <option value="false" ${s.mealAllowance !== 'true' ? 'selected' : ''}>Não</option>
         <option value="true" ${s.mealAllowance === 'true' ? 'selected' : ''}>Sim</option>
@@ -1332,7 +1335,8 @@ function periodOccurrences(y, m) {
 
 // Respostas inteligentes com simulações rápidas, ocorrências reais, explicação passo a passo e equipa da app
 function answerCalculationQuestion(question) {
-  const q = question.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const rawQ = String(question || '').trim();
+  const q = rawQ.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const y = month.getFullYear(), m = month.getMonth() + 1;
   const monthLabel = month.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
   const calKey = `${y}-${String(m).padStart(2, '0')}`;
@@ -1350,7 +1354,17 @@ function answerCalculationQuestion(question) {
   const topAlert = alerts.length ? `<b>${alerts.join(' · ')}</b><br><br>` : '';
 
   // Equipa da aplicação
-  if (q.includes('helder') || q.includes('pedro') || q.includes('mario') || q.includes('criador') || q.includes('quem fez') || q.includes('equipa')) {
+  if (
+    q.includes('helder') ||
+    q.includes('pedro') ||
+    q.includes('mario') ||
+    q.includes('criador') ||
+    q.includes('quem criou') ||
+    q.includes('quem fez') ||
+    q.includes('equipa') ||
+    q.includes('autor') ||
+    q.includes('desenvolveu')
+  ) {
     aiFollowUps = ['Quanto levo limpo', 'Ocorrências do mês', 'Simular 3h extra', 'Como calculas o IRS?'];
     if (q.includes('helder') && !q.includes('pedro') && !q.includes('mario')) {
       return `<b>Hélder Carvalho</b> é o criador e programador responsável pelo desenvolvimento do <b>Meu Salário</b> (GitHub: <b>Gundes</b>).`;
@@ -1361,7 +1375,7 @@ function answerCalculationQuestion(question) {
     if (q.includes('mario') && !q.includes('helder') && !q.includes('pedro')) {
       return `<b>Mário Silva</b> é o responsável pelos testes e validação prática do <b>Meu Salário</b>.`;
     }
-    return `A equipa do <b>Meu Salário</b>:<br>• <b>Hélder Carvalho</b>: criado e desenvolvido por (GitHub: Gundes)<br>• <b>Pedro Macedo</b>: idealizado por<br>• <b>Mário Silva</b>: testado por`;
+    return `A aplicação <b>Meu Salário</b> foi criada e desenvolvida por <b>Hélder Carvalho</b> (GitHub: <b>Gundes</b>), idealizada por <b>Pedro Macedo</b> e testada por <b>Mário Silva</b>.`;
   }
 
   // Simulações rápidas no chat ("e se fizer Xh de extra", "e se faltar X dia")
@@ -1415,7 +1429,7 @@ function answerCalculationQuestion(question) {
     const modeLabel = MEAL_DAY_OPTIONS.find(o => o.value === s.mealAllowanceDays)?.label || 'Todos os dias';
     return `${topAlert}<b>Subsídio de alimentação em ${monthLabel}: ${eur(c.mealPay)}</b> (${s.mealAllowance === 'true' ? `${c.mealDays.toFixed(2).replace(/\.00$/, '')} dia(s) · modo: ${modeLabel} · 8,50 €/dia: <b>${eur(c.mealExemptPay)}</b> (6,15 €/d) isentos de IRS e <b>${eur(c.mealTaxablePay)}</b> (2,35 €/d) taxados no IRS` : 'desativado nas Definições'}).`;
   }
-  if (q.includes('turno normal') || q.includes('08:00') || q.includes('17:30') || q.includes('subsidio de turno') || q.includes('3° turno') || q.includes('3o turno')) {
+  if (q.includes('turno normal') || q.includes('08:00') || q.includes('17:30') || q.includes('subsidio de turno') || q.includes('3° turno') || q.includes('3o turno') || q.includes('turno')) {
     aiFollowUps = ['Valor/hora', 'Quanto levo limpo', 'Feriados', 'Ocorrências do mês'];
     return `${topAlert}<b>Turno Normal: 08:00–17:30 (seg. a sex., 0,00 € subsídio de turno)</b>.<br>O <b>3° Turno</b> trabalha de segunda a quinta das <b>23:00 às 06:00</b> e sexta das <b>23:00 às 08:30</b> (folga sáb./dom., divisor 37,5h). Nos turnos 1° a 5° o subsídio de turno é <b>10%</b> sobre (Base + Diuturnidades), e o 4° Turno soma <b>125,00 €</b> de prémio.`;
   }
@@ -1452,7 +1466,7 @@ function answerCalculationQuestion(question) {
     const prevReg = previousSalaryForMonth(calKey);
     return `${topAlert}<b>Base ativa em ${monthLabel}: ${eur(num(s.base))}</b> (${prevReg ? 'registo do histórico salarial' : 'definições atuais'}).`;
   }
-  if (q.includes('irs') || q.includes('seguranca social') || q.includes('desconto') || q.includes('liquido') || q.includes('limpo')) {
+  if (q.includes('irs') || q.includes('seguranca social') || q.includes('desconto') || q.includes('liquido') || q.includes('limpo') || q.includes('salario') || q.includes('bruto')) {
     aiFollowUps = ['Como calculas o IRS?', 'Subsídio alimentação', 'Ocorrências do mês', 'Simular 3h extra'];
     return `${topAlert}<b>Líquido estimado em ${monthLabel}: ${eur(c.net)}</b>.<br>Bruto: <b>${eur(c.gross)}</b> | SS (11%): <b>${eur(c.ss)}</b> | IRS total: <b>${eur(c.irs)}</b>.`;
   }
@@ -1460,8 +1474,9 @@ function answerCalculationQuestion(question) {
     aiFollowUps = ['Ocorrências do mês', 'E se faltar 1 dia?', 'Quanto levo limpo', 'Banco de horas'];
     return `${topAlert}<b>Faltas em ${monthLabel}: ${c.absenceHours.toFixed(2)} h (-${eur(c.absence)} base e -${eur(c.shiftDed)} subs. turno)</b>.<br>Faltas com retribuição mantêm a base mas retiram o suplemento noturno nas horas ausentes.`;
   }
-  aiFollowUps = ['Quanto levo limpo', 'Ocorrências do mês', 'Simular 3h extra', 'Quem criou a app?'];
-  return `${topAlert}<b>${monthLabel} · ${shiftLabel(s.shift)} · ${eur(rate)}/h.</b><br>Podes pedir simulações (ex.: <i>"e se fizer 3h extra?"</i>), ocorrências do mês, explicação passo a passo ou saber quem criou a app.`;
+
+  aiFollowUps = ['Quem criou a app?', 'Quanto levo limpo', 'Ocorrências do mês', 'Simular 3h extra'];
+  return `Não sei responder a isso nem consigo calcular esse pedido neste assistente. Só consigo ajudar com cálculos de salário, noturnas, suplementar, faltas, férias, banco de horas, simulações rápidas ou quem criou a app.`;
 }
 
 function renderAiAssistant() {
@@ -2073,6 +2088,7 @@ function render() {
         sForm.onsubmit = x => {
           x.preventDefault();
           const raw = Object.fromEntries(new FormData(x.target).entries());
+          raw.shift = VALID_SHIFTS.includes(+raw.shift) ? String(+raw.shift) : state.settings.shift;
           raw.mealAllowance = raw.mealAllowance === 'true' ? 'true' : 'false';
           if (!['1', '2', '3', '4', 'all'].includes(String(raw.mealAllowanceDays))) {
             raw.mealAllowanceDays = 'all';
