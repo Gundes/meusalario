@@ -7,7 +7,7 @@ const escapeHtml = x => String(x ?? '').replaceAll('&', '&amp;').replaceAll('<',
 // URL da Aplicação Web (Web App) do Google Apps Script ligado ao teu Google Sheets.
 const FEEDBACK_ENDPOINT = 'https://script.google.com/macros/s/AKfycbztO71UD4M4ZaJQVVjgeghpePB4st7YhgPQFNW8xILJR9X2Yb8kC_CZZGgXMDvpKKBHMA/exec';
 
-const APP_VERSION = '11.4.0';
+const APP_VERSION = '11.4.3';
 
 const SHIFT_OPTIONS = [
   { value: '0', label: 'Turno Normal' },
@@ -1121,7 +1121,7 @@ function showLinkCopiedToast() {
 }
 
 // Menu de navegação aberto ao clicar no logótipo em cima à esquerda / centro
-const APP_PAGES = new Set(['raise','home', 'calendar', 'salary', 'compare', 'bank', 'vacations', 'simulator', 'annual', 'feedback', 'settings', 'about', 'share']);
+const APP_PAGES = new Set(['raise','home', 'calendar', 'salary', 'compare', 'bank', 'vacations', 'simulator', 'annual', 'feedback', 'settings', 'about', 'share', 'install']);
 function goPage(next) {
   if (!APP_PAGES.has(next)) return;
   if (tab !== next) {
@@ -1179,7 +1179,7 @@ async function shareNative() {
 
 function installView(){
  const standalone=window.matchMedia?.('(display-mode: standalone)').matches||navigator.standalone===true;
- return `<h1>Instalar aplicação</h1><div class="card"><h2>📲 Meu Salário no telemóvel</h2>${standalone?'<p>A aplicação já está instalada neste dispositivo.</p>':`<p>Instala a aplicação para aceder diretamente pelo ecrã principal.</p><button type="button" id="installPageButton" class="primary">Instalar aplicação</button><h3>iPhone / iPad</h3><p>No Safari, toca em Partilhar e escolhe <b>Adicionar ao ecrã principal</b>.</p><h3>Android</h3><p>No Chrome, abre o menu ⋮ e escolhe <b>Instalar aplicação</b> ou <b>Adicionar ao ecrã principal</b>.</p>`}</div>`;
+ return `<h1>Instalar aplicação</h1><div class="card"><h2>📲 Meu Salário no dispositivo</h2>${standalone?'<p>A aplicação já está instalada neste dispositivo.</p>':`<p>Instala a aplicação para aceder diretamente pelo ecrã principal.</p><button type="button" id="installPageButton" class="primary">Instalar aplicação</button><h3>iPhone / iPad</h3><p>No Safari, toca em Partilhar e escolhe <b>Adicionar ao ecrã principal</b>.</p><h3>Android</h3><p>No Chrome, abre o menu ⋮ e escolhe <b>Instalar aplicação</b> ou <b>Adicionar ao ecrã principal</b>.</p>`}</div>`;
 }
 function shareView() {
   const message = encodeURIComponent('Experimenta o Meu Salário: ' + APP_LINK);
@@ -1194,15 +1194,15 @@ function shareView() {
   </div></div>`;
 }
 
-let installEvent = null, installAsked = false;
-let installPromptEvent=null;
-window.addEventListener('beforeinstallprompt', e => {installPromptEvent=e;
+let installPromptEvent = null, installAsked = false;
+
+window.addEventListener('beforeinstallprompt', e => {
   e.preventDefault();
-  installEvent = e;
+  installPromptEvent = e;
   if (installAsked || window.matchMedia?.('(display-mode: standalone)').matches) return;
   installAsked = true;
   setTimeout(() => {
-    if (!installEvent) return;
+    if (!installPromptEvent) return;
     const box = document.createElement('div');
     box.id = 'ms-install';
     box.className = 'modal';
@@ -1211,14 +1211,17 @@ window.addEventListener('beforeinstallprompt', e => {installPromptEvent=e;
     box.querySelector('#ms-install-no').onclick = () => box.remove();
     box.querySelector('#ms-install-yes').onclick = async () => {
       box.remove();
-      const prompt = installEvent;
-      installEvent = null;
-      await prompt?.prompt();
+      const promptEvent = installPromptEvent;
+      installPromptEvent = null;
+      if (promptEvent) {
+        await promptEvent.prompt();
+      }
     };
   }, 1000);
 });
+
 window.addEventListener('appinstalled', () => {
-  installEvent = null;
+  installPromptEvent = null;
   document.getElementById('ms-install')?.remove();
 });
 
@@ -2897,7 +2900,9 @@ function about() {
     {
       version: APP_VERSION,
       notes: [
-        ['Add', 'Simulador de aumento salarial com resultado estimado e diferença líquida.'],
+        ['Improve', 'Experiência Premium com transições suaves, cartões refinados, botões responsivos e animações acessíveis.'],
+        ['Fix', 'A opção Instalar aplicação abre corretamente a página de instalação e apresenta instruções quando o navegador não disponibiliza instalação automática.'],
+          ['Add', 'Simulador de aumento salarial com resultado estimado e diferença líquida.'],
           ['Add', 'Atalho na página inicial ("Clique aqui para alterar o seu base!") quando o salário base é igual a 1000 €, direcionando para as Definições.'],
         ['Add', 'Mini-popup temporário na parte inferior ao copiar o link com o logótipo da aplicação e indicação "Link copiado".'],
         ['Improve', 'Na interface Dark Premium, cor do texto ajustada para a cor do fundo nos botões de repor aplicação/mês, eliminar no histórico salarial e editar/eliminar nos registos diários.'],
@@ -3016,9 +3021,39 @@ function calculateRaise(){
  finally{state.settings=original;state.previousSalaries=history}
  $('#raiseResult').innerHTML='<div class="card" style="margin-top:16px;border:1px solid var(--line);background:var(--card)"><h2>Resultado estimado</h2>'+row('Novo salário base',eur(newBase))+row('Novo salário bruto',eur(after.gross))+row('Novo IRS',eur(after.irs))+row('Nova Segurança Social',eur(after.ss))+row('Novo salário líquido',eur(after.net))+'<div style="margin-top:12px;padding:13px;border-radius:12px;background:var(--bg);font-size:17px">'+row('Diferença líquida',fmtSignedEur(after.net-before.net))+'</div></div>';
 }
+// Experiência Premium: camada visual independente dos cálculos e dos registos.
+function applyPremiumExperience(){
+ let el=document.getElementById('ms-premium-style');
+ if(!el){el=document.createElement('style');el.id='ms-premium-style';document.head.appendChild(el)}
+ if(el.textContent)return;
+ el.textContent=`
+ :root{--premium-ease:cubic-bezier(.22,1,.36,1)}
+ body{transition:background-color .32s ease,color .25s ease}
+ header{transition:background-color .32s ease,box-shadow .25s ease;box-shadow:0 4px 22px rgba(0,0,0,.12)}
+ #view{animation:ms-page-enter .34s var(--premium-ease) both;transform-origin:50% 12%}
+ @keyframes ms-page-enter{from{opacity:0;transform:translateY(9px) scale(.993)}to{opacity:1;transform:translateY(0) scale(1)}}
+ .card{transition:background-color .28s ease,border-color .28s ease,box-shadow .24s ease,transform .22s var(--premium-ease)}
+ .card:not(.hero){box-shadow:0 5px 24px rgba(12,35,65,.075)!important}
+ .card:focus-within{box-shadow:0 8px 28px rgba(12,35,65,.13)!important}
+ .primary,.secondary,.month button,.day,#ms-visible-menu,.ms-day-edit-btn,.ms-day-del-btn{transition:transform .16s ease,filter .2s ease,background-color .2s ease,box-shadow .2s ease}
+ .primary:active,.secondary:active,.month button:active,.day:active,#ms-visible-menu:active{transform:scale(.965)}
+ .primary:hover,.secondary:hover{filter:brightness(1.045)}
+ input,select,textarea{transition:border-color .2s ease,box-shadow .2s ease}
+ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #4b9cf0;outline-offset:2px}
+ .modal{animation:ms-backdrop .2s ease both}
+ .modal .sheet{animation:ms-sheet-enter .3s var(--premium-ease) both}
+ @keyframes ms-backdrop{from{opacity:0}to{opacity:1}}
+ @keyframes ms-sheet-enter{from{opacity:.7;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+ details[open]>summary{margin-bottom:8px}
+ details>summary{cursor:pointer;transition:color .2s ease}
+ @media(min-width:700px){.card:not(.hero):hover{transform:translateY(-2px)}}
+ @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+ `;
+}
 function render() {
   try {
     applyInterface();
+    applyPremiumExperience();
     syncSnowEffect();
     bindHeaderLogoMenu();
     playHeaderSantaIntro();
@@ -3069,11 +3104,33 @@ function render() {
       }
     });
 
-    if(tab==='install'){
- const button=$('#installPageButton');if(button)button.onclick=async()=>{
-  if(installPromptEvent){const e=installPromptEvent;installPromptEvent=null;await e.prompt();}
-  else alert('Usa o menu do navegador para adicionar a aplicação ao ecrã principal.');
- };
+if (tab === 'install') {
+  const button = $('#installPageButton');
+  if (button) {
+    button.onclick = async () => {
+      // Instalação depende da disponibilidade do evento do navegador.
+      let msg = $('#installStatusMsg');
+      if (!msg) {
+        msg = document.createElement('p');
+        msg.id = 'installStatusMsg';
+        msg.className = 'muted';
+        msg.style.marginTop = '10px';
+        button.insertAdjacentElement('afterend', msg);
+      }
+
+      if (installPromptEvent) {
+        const e = installPromptEvent;
+        installPromptEvent = null;
+        await e.prompt();
+        const choice = await e.userChoice;
+        msg.textContent = choice?.outcome === 'accepted'
+          ? 'Instalação iniciada.'
+          : 'Instalação cancelada pelo utilizador.';
+      } else {
+        msg.innerHTML = 'O navegador não disponibilizou a instalação automática neste momento. No Chrome/Edge, abre o menu <b>⋮</b> e escolhe <b>Instalar aplicação</b> (ou <b>Adicionar ao ecrã principal</b>). No iPhone/iPad (Safari), toca em <b>Partilhar</b> e escolhe <b>Adicionar ao ecrã principal</b>.';
+      }
+    };
+  }
 }
 if (tab === 'share') {
       const a = $('#shareNative'), b = $('#copyLink');
