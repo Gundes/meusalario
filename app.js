@@ -7,7 +7,7 @@ const escapeHtml = x => String(x ?? '').replaceAll('&', '&amp;').replaceAll('<',
 // URL da Aplicação Web (Web App) do Google Apps Script ligado ao teu Google Sheets.
 const FEEDBACK_ENDPOINT = 'https://script.google.com/macros/s/AKfycbztO71UD4M4ZaJQVVjgeghpePB4st7YhgPQFNW8xILJR9X2Yb8kC_CZZGgXMDvpKKBHMA/exec';
 
-const APP_VERSION = '11.4.4';
+const APP_VERSION = '11.4.2';
 
 const SHIFT_OPTIONS = [
   { value: '0', label: 'Turno Normal' },
@@ -19,7 +19,7 @@ const SHIFT_OPTIONS = [
 ];
 const VALID_SHIFTS = [0, 1, 2, 3, 4, 5];
 const shiftLabel = v => (+v === 0 ? 'Turno Normal' : `${+v}° Turno`);
-const shiftDivisor = v => (+v <= 2 ? 40 : (+v === 3 || +v === 4) ? 37.5 : 33);
+const shiftDivisor = v => (+v <= 2 ? 40 : (+v === 3 ? 35 : +v === 4 ? 37.5 : 33));
 const MEAL_ALLOWANCE_PER_DAY = 8.5;
 const MEAL_EXEMPT_PER_DAY = 6.15;
 const MEAL_TAXABLE_PER_DAY = Math.round((MEAL_ALLOWANCE_PER_DAY - MEAL_EXEMPT_PER_DAY) * 100) / 100; // 2,35 €
@@ -47,7 +47,6 @@ state.settings = {
   depend: '0',
   youth: 'false',
   youthYear: '1',
-  snowEffect: 'true',
   ...(state.settings && typeof state.settings === 'object' ? state.settings : {})
 };
 if (!VALID_SHIFTS.includes(+state.settings.shift)) {
@@ -55,9 +54,6 @@ if (!VALID_SHIFTS.includes(+state.settings.shift)) {
 }
 if (!['1', '2', '3', '4', 'all'].includes(String(state.settings.mealAllowanceDays))) {
   state.settings.mealAllowanceDays = 'all';
-}
-if (!['true', 'false'].includes(String(state.settings.snowEffect))) {
-  state.settings.snowEffect = 'true';
 }
 state.days = (state.days && typeof state.days === 'object') ? state.days : {};
 state.suggestions = (state.suggestions && typeof state.suggestions === 'object') ? state.suggestions : {};
@@ -73,7 +69,6 @@ let compareShiftA = state.settings.shift;
 let compareShiftB = state.settings.shift === '3' ? '1' : '3';
 let compareDetailsOpen = false;
 let aiChatOpen = false;
-let santaIntroPlayed = false;
 let copyToastTimer = null;
 const AI_SESSION_KEY = 'meusalario_ai_chat_v1';
 const INITIAL_AI_FOLLOW_UPS = ['Resumo do mês', 'Rendimento anual', 'Julho vs agosto', 'Feriados do mês'];
@@ -128,250 +123,6 @@ month.setDate(1);
 const save = () => {
   try { localStorage.setItem('meusalario_v1', JSON.stringify(state)); } catch {}
 };
-
-// Passagem única do Pai Natal no trenó animado (SVG) apenas a meio do ecrã (2x) ao entrar na aplicação.
-function playHeaderSantaIntro() {
-  if (santaIntroPlayed) return;
-  santaIntroPlayed = true;
-
-  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reducedMotion) return;
-
-  if (!document.getElementById('ms-santa-style')) {
-    const st = document.createElement('style');
-    st.id = 'ms-santa-style';
-    st.textContent = `
-      @keyframes msSantaMidScreenFly {
-        0% {
-          transform: translate3d(-240px, 10px, 0) scale(2);
-          opacity: 0;
-        }
-        10% {
-          opacity: 1;
-        }
-        25% {
-          transform: translate3d(calc(25vw - 50px), -8px, 0) scale(2);
-        }
-        50% {
-          transform: translate3d(calc(50vw - 78px), 9px, 0) scale(2);
-          opacity: 1;
-        }
-        75% {
-          transform: translate3d(calc(75vw - 105px), -8px, 0) scale(2);
-        }
-        90% {
-          opacity: 1;
-        }
-        100% {
-          transform: translate3d(calc(100vw + 90px), 6px, 0) scale(2);
-          opacity: 0;
-        }
-      }
-      @keyframes msReindeerLegA {
-        0%, 100% { transform: rotate(-18deg); }
-        50% { transform: rotate(22deg); }
-      }
-      @keyframes msReindeerLegB {
-        0%, 100% { transform: rotate(20deg); }
-        50% { transform: rotate(-18deg); }
-      }
-      @keyframes msSleighBob {
-        0%, 100% { transform: translateY(0px) rotate(-1deg); }
-        50% { transform: translateY(-2.5px) rotate(1.2deg); }
-      }
-      @keyframes msSparkleTwinkle {
-        0%, 100% { opacity: 0.25; transform: scale(0.75); }
-        50% { opacity: 1; transform: scale(1.25); }
-      }
-      .ms-reindeer-leg-a {
-        transform-box: fill-box;
-        transform-origin: top center;
-        animation: msReindeerLegA 0.34s ease-in-out infinite;
-      }
-      .ms-reindeer-leg-b {
-        transform-box: fill-box;
-        transform-origin: top center;
-        animation: msReindeerLegB 0.34s ease-in-out infinite;
-      }
-      .ms-sleigh-bob {
-        transform-box: fill-box;
-        transform-origin: center;
-        animation: msSleighBob 0.7s ease-in-out infinite;
-      }
-      .ms-sparkle {
-        transform-box: fill-box;
-        transform-origin: center;
-        animation: msSparkleTwinkle 0.65s ease-in-out infinite;
-      }
-    `;
-    document.head.appendChild(st);
-  }
-
-  const midSleigh = document.createElement('div');
-  midSleigh.setAttribute('aria-hidden', 'true');
-  midSleigh.style.cssText = `
-    position:fixed;
-    top:50%;
-    left:0;
-    margin-top:-20px;
-    width:156px;
-    height:40px;
-    pointer-events:none;
-    user-select:none;
-    z-index:995;
-    filter:drop-shadow(0 6px 14px rgba(0,0,0,.35));
-    animation:msSantaMidScreenFly 4.2s cubic-bezier(.22,.61,.36,1) 1 forwards;
-  `;
-
-  midSleigh.innerHTML = `
-    <svg viewBox="0 0 160 44" width="156" height="40" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <!-- Estrelinhas de rasto -->
-      <circle class="ms-sparkle" cx="10" cy="14" r="2" fill="#ffe066"/>
-      <circle class="ms-sparkle" cx="22" cy="27" r="1.6" fill="#ffffff" style="animation-delay:.2s"/>
-      <circle class="ms-sparkle" cx="33" cy="11" r="1.8" fill="#ffd43b" style="animation-delay:.4s"/>
-
-      <g class="ms-sleigh-bob">
-        <!-- Trenó -->
-        <path d="M40 33H88C93.5 33 97 29.5 98 25" stroke="#ffd43b" stroke-width="2.2" stroke-linecap="round"/>
-        <path d="M50 33V29M82 33V29" stroke="#ffd43b" stroke-width="2" stroke-linecap="round"/>
-        <path d="M43 19H87C87 25.5 82 29.5 75 29.5H52C46.5 29.5 43 25.2 43 19Z" fill="#d92638"/>
-        <path d="M43 19C41.5 16.5 41.5 14 43 12.5" stroke="#ffd43b" stroke-width="2.2" stroke-linecap="round"/>
-
-        <!-- Saco de presentes -->
-        <path d="M51 19C49.5 14.5 52.5 11 57 11C61.5 11 64.5 14.5 63 19H51Z" fill="#c89b3c"/>
-
-        <!-- Pai Natal -->
-        <circle cx="71" cy="12" r="4.6" fill="#ffd8b8"/>
-        <path d="M67.2 13.2C67.2 16.4 69 18.2 71 18.2C73 18.2 74.8 16.4 74.8 13.2H67.2Z" fill="#ffffff"/>
-        <path d="M66.2 10.5C67.5 6.3 73.8 5.8 77.2 9.5L74.5 10.6C72.2 8.7 69.2 8.9 66.2 10.5Z" fill="#d92638"/>
-        <circle cx="77.8" cy="9.8" r="2" fill="#ffffff"/>
-        <path d="M65.5 19.5H76.5L75.2 25.5H66.8L65.5 19.5Z" fill="#d92638"/>
-        <path d="M74.5 20.5L82 17.5" stroke="#d92638" stroke-width="2.6" stroke-linecap="round"/>
-        <circle cx="82.6" cy="17.2" r="1.8" fill="#ffffff"/>
-
-        <!-- Corda até à rena -->
-        <path d="M83 17.2L115 16.5" stroke="#ffe8a3" stroke-width="1.3" stroke-dasharray="2.5 1.5"/>
-
-        <!-- Rena -->
-        <g class="ms-reindeer-leg-b">
-          <path d="M119 24L116 33" stroke="#7c4724" stroke-width="2.3" stroke-linecap="round"/>
-          <path d="M129 24L132 33" stroke="#7c4724" stroke-width="2.3" stroke-linecap="round"/>
-        </g>
-        <g class="ms-reindeer-leg-a">
-          <path d="M121 24L123 33" stroke="#9a5b32" stroke-width="2.4" stroke-linecap="round"/>
-          <path d="M131 24L129 33" stroke="#9a5b32" stroke-width="2.4" stroke-linecap="round"/>
-        </g>
-        <ellipse cx="125" cy="20.5" rx="8.5" ry="4.6" fill="#9a5b32"/>
-        <path d="M116.8 19.2L113.5 17.5" stroke="#9a5b32" stroke-width="2.4" stroke-linecap="round"/>
-        <circle cx="134.5" cy="15.5" r="4.2" fill="#9a5b32"/>
-        <!-- Nariz vermelho da rena -->
-        <circle cx="138.8" cy="15.8" r="1.7" fill="#ff3b30"/>
-        <!-- Chifres -->
-        <path d="M133.5 11.8L131.5 7.5M132.4 9.5L130 9.2M135.5 11.8L137.5 7.2M136.4 9.4L139 9" stroke="#f3d59b" stroke-width="1.5" stroke-linecap="round"/>
-      </g>
-    </svg>
-  `;
-
-  const cleanupMid = () => {
-    midSleigh.remove();
-  };
-
-  midSleigh.addEventListener('animationend', cleanupMid, { once: true });
-  setTimeout(cleanupMid, 4600);
-  document.body.appendChild(midSleigh);
-}
-
-// Efeito de neve leve sobre o ecrã, sem bloquear interações.
-let snowTimer = null;
-
-function stopSnow() {
-  if (snowTimer) {
-    clearInterval(snowTimer);
-    snowTimer = null;
-  }
-  const layer = document.getElementById('ms-snow-layer');
-  if (layer) layer.remove();
-}
-
-function spawnFlake(layer) {
-  const flake = document.createElement('span');
-  const size = 4 + Math.random() * 6;
-  const startLeft = Math.random() * 100;
-  const drift = (Math.random() - 0.5) * 90;
-  const duration = 6.5 + Math.random() * 6.5;
-  const opacity = 0.45 + Math.random() * 0.45;
-
-  flake.textContent = '❄';
-  flake.style.cssText = `
-    position:absolute;
-    top:-24px;
-    left:${startLeft.toFixed(2)}%;
-    font-size:${size.toFixed(1)}px;
-    line-height:1;
-    color:#ffffff;
-    opacity:${opacity.toFixed(2)};
-    text-shadow:0 1px 4px rgba(15,35,65,.35);
-    pointer-events:none;
-    user-select:none;
-    will-change:transform,opacity;
-    animation:msSnowFall ${duration.toFixed(2)}s linear forwards;
-    --ms-drift:${drift.toFixed(1)}px;
-  `;
-
-  flake.addEventListener('animationend', () => flake.remove(), { once: true });
-  layer.appendChild(flake);
-}
-
-function syncSnowEffect() {
-  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const enabled = state.settings.snowEffect === 'true' && !reducedMotion;
-  if (!enabled) {
-    stopSnow();
-    return;
-  }
-
-  let styleEl = document.getElementById('ms-snow-style');
-  if (!styleEl) {
-    styleEl = document.createElement('style');
-    styleEl.id = 'ms-snow-style';
-    styleEl.textContent = `
-      @keyframes msSnowFall {
-        0% {
-          transform: translate3d(0, 0, 0) rotate(0deg);
-        }
-        50% {
-          transform: translate3d(calc(var(--ms-drift, 20px) * 0.6), 50vh, 0) rotate(180deg);
-        }
-        100% {
-          transform: translate3d(var(--ms-drift, 20px), 105vh, 0) rotate(360deg);
-        }
-      }
-    `;
-    document.head.appendChild(styleEl);
-  }
-
-  let layer = document.getElementById('ms-snow-layer');
-  if (!layer) {
-    layer = document.createElement('div');
-    layer.id = 'ms-snow-layer';
-    layer.setAttribute('aria-hidden', 'true');
-    layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:990;overflow:hidden';
-    document.body.appendChild(layer);
-    for (let i = 0; i < 14; i++) {
-      setTimeout(() => {
-        if (document.getElementById('ms-snow-layer')) spawnFlake(layer);
-      }, i * 260);
-    }
-  }
-
-  if (!snowTimer) {
-    snowTimer = setInterval(() => {
-      const currentLayer = document.getElementById('ms-snow-layer');
-      if (!currentLayer || currentLayer.childElementCount > 45) return;
-      spawnFlake(currentLayer);
-    }, 550);
-  }
-}
 
 const key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const mk = (y, m) => `${y}-${String(m).padStart(2, '0')}`;
@@ -691,29 +442,40 @@ function civilNightHours(d){
  const prev=new Date(d);prev.setDate(prev.getDate()-1);
  return Math.round((regular(d,baseEntry(key(d)),"beforeMidnight")+regular(prev,baseEntry(key(prev)),"afterMidnight"))*100)/100;
 }
-function supplement(d, e, rate) {
-  if (e.status !== 'Trabalho suplementar') return { pay: 0, bank: 0, night: 0 };
-  const start = hval(e.extraStart), duration = num(e.duration);
-  if (!Number.isFinite(start) || duration <= 0 || duration > 24) return { pay: 0, bank: 0, night: 0 };
-  const onRest = rest(d);
-  let breakStart = Infinity, breakEnd = Infinity;
-  if (onRest && e.breakPunch === true) {
-    breakStart = +state.settings.shift >= 3 ? Math.max(0, duration - 0.5) : Math.max(0, (duration - 0.5) / 2);
-    breakEnd = breakStart + 0.5;
+// Acumulação por ano civil: inclui trabalho suplementar pago e enviado para banco.
+function annualExtraBefore(day, excluded=null){
+ const target=key(day),year=day.getFullYear();let total=0;
+ for(const k of Object.keys(state.days).sort()){
+  if(k.slice(0,4)!==String(year)||k>target)continue;
+  for(const e of supplements(k)){
+   if(k===target&&e===excluded)continue;
+   const duration=num(e.duration);
+   if(!(duration>0))continue;
+   total+=Math.max(0,duration-(rest(new Date(k+'T12:00:00'))&&e.breakPunch===true?Math.min(.5,duration):0));
   }
-  let pay = 0, n = 0, worked = 0;
-  for (let t = 0; t < duration - 1e-8; t += 0.25) {
-    const size = Math.min(0.25, duration - t), mid = t + size / 2;
-    if (mid >= breakStart && mid < breakEnd) continue;
-    const elapsed = worked;
-    const mult = onRest ? (+state.settings.shift >= 3 ? (elapsed < 1 ? 2.2 : 1.925) : 1.7) : (1.425 + (night(start + mid) ? 0.5 : 0));
-    pay += size * mult * rate;
-    worked += size;
-    if (night(start + mid)) n += size;
-  }
-  return { pay: e.payment === 'Banco de horas' ? 0 : pay, bank: e.payment === 'Banco de horas' ? worked : 0, night: n };
+ }
+ return total;
 }
-
+function supplement(d,e,rate,annualBefore=null){
+ if(e.status!=='Trabalho suplementar')return {pay:0,bank:0,night:0,worked:0,segments:[]};
+ const start=hval(e.extraStart),duration=num(e.duration);
+ if(!Number.isFinite(start)||duration<=0||duration>24)return {pay:0,bank:0,night:0,worked:0,segments:[]};
+ const onRest=rest(d)||Boolean(rules?.holidays?.[key(d)]);
+ const before=annualBefore===null?annualExtraBefore(d,e):annualBefore;
+ const breakStart=onRest&&e.breakPunch===true?(+state.settings.shift>=3?Math.max(0,duration-.5):Math.max(0,(duration-.5)/2)):Infinity;
+ let pay=0,worked=0,n=0;const segments=[];
+ for(let t=0;t<duration-1e-8;t+=.25){
+  const size=Math.min(.25,duration-t),mid=t+size/2;
+  if(mid>=breakStart&&mid<breakStart+.5){segments.push({from:start+t,to:start+t+size,hours:0,night:night(start+mid),mult:0,pay:0,pause:true});continue;}
+  const nocturnal=night(start+mid),above100=before+worked>=100-1e-8;
+  const firstHour=worked<1-1e-8;
+  const mult=onRest?(above100?(nocturnal?2.5:2):(nocturnal?2.2:1.7)):(above100?(firstHour?(nocturnal?2:1.5):(nocturnal?2.25:1.75)):(nocturnal?1.925:1.425));
+  const amount=size*(Math.round(rate*100)/100)*mult;
+  segments.push({from:start+t,to:start+t+size,hours:size,night:nocturnal,mult,pay:amount,pause:false,above100});
+  pay+=amount;worked+=size;if(nocturnal)n+=size;
+ }
+ return {pay:e.payment==='Banco de horas'?0:pay,bank:e.payment==='Banco de horas'?worked:0,night:n,worked,segments};
+}
 function irsFor(gross) {
   const s=state.settings;
   const singleWithDependents=rules?.tax?.[0];
@@ -1590,7 +1352,7 @@ function simulatorView() {
       <option>Banco de horas</option>
     </select>
     <button id="simulate" class="primary" type="button">Calcular simulação</button>
-    <div id="simResult" aria-live="polite" style="margin-top:12px"></div>
+    <div id="simResult" aria-live="polite" style="margin-top:12px"></div><button type="button" id="simDetailsToggle" class="secondary" style="display:none;width:100%;margin-top:10px">+ Ver mais detalhes</button><div id="simDetails" hidden style="margin-top:12px"></div>
   </div>`;
 }
 
@@ -1974,10 +1736,6 @@ function settings() {
         <option value="sunset" ${s.interfaceTheme === 'sunset' ? 'selected' : ''}>Sunset Amber</option>
         <option value="oled" ${s.interfaceTheme === 'oled' ? 'selected' : ''}>Midnight OLED</option>
       </select>
-      <label class="check" style="margin-top:12px">
-        <input type="checkbox" name="snowEffect" value="true" ${s.snowEffect === 'true' ? 'checked' : ''}>
-        <span>❄️ Efeito de neve no ecrã</span>
-      </label>
     </div>
   </form>
   <div class="card">
@@ -2797,6 +2555,19 @@ function simulateExtra() {
     row('Banco de horas', result.bank.toFixed(2) + ' h') +
     row('Valor bruto adicional', eur(grossDelta)) +
     row(`Impacto líquido aproximado (SS 11% + IRS ${irsPctLabel})`, eur(netDelta));
+  const detailButton=$('#simDetailsToggle'),detail=$('#simDetails');
+  if(detailButton&&detail){
+   const groups=[];
+   for(const segment of result.segments){
+    const last=groups[groups.length-1];
+    if(last&&last.to===segment.from&&last.mult===segment.mult&&last.pause===segment.pause&&last.night===segment.night){last.to=segment.to;last.hours+=segment.hours;last.pay+=segment.pay;}
+    else groups.push({...segment});
+   }
+   const lines=groups.map(g=>`<tr style="border-bottom:1px solid var(--line)"><td style="padding:8px 4px">${clock(g.from)}–${clock(g.to)}</td><td style="padding:8px 4px">${g.pause?'Pausa':g.night?'Noturno':'Diurno'}</td><td style="padding:8px 4px;text-align:right">${g.pause?'—':g.hours.toFixed(2)+' h'}</td><td style="padding:8px 4px;text-align:right">${g.pause?'—':(g.mult*100).toFixed(1).replace('.',',')+'%'}</td><td style="padding:8px 4px;text-align:right">${g.pause?'—':eur(g.pay)}</td></tr>`).join('');
+   detail.innerHTML=`<div class="card"><h3>Detalhe de todas as horas</h3>${row('Valor hora',eur(rate))}${row('Suplementar anual anterior',annualExtraBefore(d).toFixed(2)+' h')}${row('Horas efetivamente trabalhadas',result.worked.toFixed(2)+' h')}<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>Período</th><th>Tipo</th><th>Horas</th><th>Taxa</th><th>Bruto</th></tr></thead><tbody>${lines}</tbody></table></div>${row('Total bruto calculado',eur(result.segments.reduce((n,g)=>n+g.pay,0)))}<p class="muted"> </p></div>`;
+   detail.hidden=true;detailButton.style.display='block';detailButton.textContent='+ Ver mais detalhes';
+   detailButton.onclick=()=>{detail.hidden=!detail.hidden;detailButton.textContent=detail.hidden?'+ Ver mais detalhes':'− Ocultar detalhes';};
+  }
 }
 
 function resetAll() {
@@ -2900,8 +2671,9 @@ function about() {
     {
       version: APP_VERSION,
       notes: [
-        ['Improve', 'Experiência Premium com transições suaves, cartões refinados, botões responsivos e animações acessíveis.'],
-        ['Fix', 'A opção Instalar aplicação abre corretamente a página de instalação e apresenta instruções quando o navegador não disponibiliza instalação automática.'],
+        ['Fix', 'Percentagens de trabalho suplementar por período diurno/noturno e limite de 100 horas anuais; divisor do 3.º turno corrigido para 35 h.'],
+          ['Add', 'Detalhe expandível do simulador com intervalos, pausas, percentagens e valor de cada período.'],
+          ['Fix', 'A opção Instalar aplicação abre corretamente a página de instalação e apresenta instruções quando o navegador não disponibiliza instalação automática.'],
           ['Add', 'Simulador de aumento salarial com resultado estimado e diferença líquida.'],
           ['Add', 'Atalho na página inicial ("Clique aqui para alterar o seu base!") quando o salário base é igual a 1000 €, direcionando para as Definições.'],
         ['Add', 'Mini-popup temporário na parte inferior ao copiar o link com o logótipo da aplicação e indicação "Link copiado".'],
@@ -3021,66 +2793,10 @@ function calculateRaise(){
  finally{state.settings=original;state.previousSalaries=history}
  $('#raiseResult').innerHTML='<div class="card" style="margin-top:16px;border:1px solid var(--line);background:var(--card)"><h2>Resultado estimado</h2>'+row('Novo salário base',eur(newBase))+row('Novo salário bruto',eur(after.gross))+row('Novo IRS',eur(after.irs))+row('Nova Segurança Social',eur(after.ss))+row('Novo salário líquido',eur(after.net))+'<div style="margin-top:12px;padding:13px;border-radius:12px;background:var(--bg);font-size:17px">'+row('Diferença líquida',fmtSignedEur(after.net-before.net))+'</div></div>';
 }
-// Experiência Premium: camada visual independente dos cálculos e dos registos.
-function applyPremiumExperience(){
- let style=document.getElementById('ms-premium-style');
- if(!style){style=document.createElement('style');style.id='ms-premium-style';document.head.appendChild(style)}
- if(style.dataset.version==='2')return;
- style.dataset.version='2';
- style.textContent=`
- :root{--premium-ease:cubic-bezier(.2,.8,.2,1);--premium-glow:rgba(62,128,231,.16)}
- body{background:var(--bg,#eef3f9)!important;color:var(--ink,#203149)!important;font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif!important;letter-spacing:-.012em}
- main,#view{max-width:760px!important;margin-left:auto!important;margin-right:auto!important}
- #view{padding-bottom:36px!important;animation:premium-arrive .35s var(--premium-ease) both}
- @keyframes premium-arrive{from{opacity:.25;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
- header{min-height:76px!important;padding:16px clamp(16px,4vw,32px)!important;background:linear-gradient(115deg,var(--primary,#153d73),var(--hero2,#226aa9))!important;border-bottom:1px solid rgba(255,255,255,.18);box-shadow:0 12px 35px rgba(7,31,63,.18)!important}
- #ms-visible-menu{background:rgba(255,255,255,.15)!important;border:1px solid rgba(255,255,255,.32)!important;border-radius:14px!important;padding:12px 17px!important;box-shadow:inset 0 1px rgba(255,255,255,.15);font-weight:800!important}
- #ms-header-credit,.credit{font-size:12px!important;letter-spacing:.02em;opacity:.95}
- #view>h1{font-size:clamp(24px,5vw,32px)!important;letter-spacing:-.045em!important;font-weight:850!important;margin:20px 0!important}
- #view>.month{margin:12px 0 22px!important;padding:8px!important;background:var(--card,#fff)!important;border:1px solid var(--line,#e1e8f0)!important;border-radius:20px!important;box-shadow:0 7px 24px rgba(16,46,84,.055)!important}
- .month button{width:42px!important;height:42px!important;border-radius:13px!important;background:var(--line,#e8eff7)!important;color:var(--primary,#153d73)!important;font-size:24px!important}
- .month b{font-size:15px!important;font-weight:800!important;letter-spacing:.01em}
- .card{border-radius:22px!important;padding:clamp(17px,3.5vw,26px)!important;margin:14px 0!important;border:1px solid var(--line,#e1e8f0)!important;box-shadow:0 10px 34px rgba(14,40,74,.085)!important;overflow:hidden}
- .card.hero{position:relative!important;padding:30px clamp(22px,5vw,38px)!important;border-radius:27px!important;background:linear-gradient(125deg,#092c54 0%,var(--primary,#16487c) 55%,var(--hero2,#2278ac) 100%)!important;color:#fff!important;box-shadow:0 18px 42px rgba(12,55,104,.27)!important;min-height:230px}
- .card.hero:before{content:'';position:absolute;pointer-events:none;width:240px;height:240px;right:-70px;top:-105px;border-radius:50%;border:34px solid rgba(255,255,255,.075)}
- .card.hero:after{content:'';position:absolute;pointer-events:none;width:170px;height:170px;right:15%;bottom:-130px;border-radius:50%;background:rgba(255,255,255,.05)}
- .hero .big{font-size:clamp(38px,9vw,61px)!important;font-weight:850!important;letter-spacing:-.06em!important;line-height:1.1!important;margin:17px 0 26px!important;position:relative;z-index:1}
- .hero .muted{font-size:12px!important;text-transform:uppercase!important;letter-spacing:.15em!important;font-weight:800!important;color:#dceeff!important}
- .hero .row{border-color:rgba(255,255,255,.2)!important;position:relative;z-index:1;font-size:14px}
- .hero .row strong{color:#fff!important}
- .grid{gap:14px!important}.grid .card{min-height:130px!important;margin:0!important;display:flex;flex-direction:column;justify-content:center}
- .metric{font-size:clamp(25px,5vw,34px)!important;font-weight:850!important;letter-spacing:-.04em!important;margin-top:7px!important;color:var(--primary,#175c9d)!important}
- .muted,.hint{font-size:13px!important;line-height:1.55!important}
- h2{font-size:19px!important;letter-spacing:-.035em!important;font-weight:800!important}
- h3{letter-spacing:-.025em!important}
- .row{padding:11px 0!important;align-items:center!important;gap:10px!important;border-color:var(--line,#e5ebf3)!important}
- .row strong{font-variant-numeric:tabular-nums;font-weight:800!important}
- .primary,.secondary{min-height:46px!important;border-radius:13px!important;font-weight:750!important;padding:12px 16px!important}
- .primary{box-shadow:0 7px 18px var(--premium-glow)!important}
- input:not([type=checkbox]),select,textarea{min-height:45px!important;border-radius:12px!important;padding:11px 13px!important;border:1px solid var(--line,#d9e3ef)!important;box-sizing:border-box}
- label{font-weight:700!important;margin:14px 0 6px!important}
- .days{gap:6px!important}.day{border-radius:12px!important;min-height:42px!important;font-weight:800!important;border:1px solid rgba(45,75,104,.08)!important;box-shadow:inset 0 1px rgba(255,255,255,.15)}
- .week{margin-bottom:9px!important}.week span{font-weight:800!important;font-size:11px!important}
- .legend{gap:8px!important}.legend span{background:var(--card,#fff);border:1px solid var(--line,#e5ebf3);padding:7px 9px;border-radius:999px;font-size:11px}
- .modal{backdrop-filter:blur(8px);animation:premium-backdrop .2s ease both}
- .sheet{border-radius:26px 26px 0 0!important;padding:26px 22px!important;box-shadow:0 -15px 55px rgba(0,0,0,.18)!important;animation:premium-sheet .32s var(--premium-ease) both}
- @keyframes premium-backdrop{from{opacity:0}to{opacity:1}}@keyframes premium-sheet{from{transform:translateY(30px);opacity:.6}to{transform:translateY(0);opacity:1}}
- .primary,.secondary,.month button,.day,#ms-visible-menu{transition:transform .17s var(--premium-ease),filter .2s,box-shadow .2s!important}
- .primary:active,.secondary:active,.month button:active,.day:active,#ms-visible-menu:active{transform:scale(.96)!important}
- .primary:hover,.secondary:hover{filter:brightness(1.05)}
- button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #61a6f4!important;outline-offset:2px!important}
- @media(min-width:760px){.card:not(.hero):hover{box-shadow:0 16px 42px rgba(14,40,74,.12)!important}.sheet{border-radius:24px!important}}
- @media(max-width:380px){.grid{gap:8px!important}.card{padding:15px!important}.day{min-height:36px!important}.hero .big{font-size:35px!important}}
- @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
- `;
-}
 function render() {
   try {
     applyInterface();
-    applyPremiumExperience();
-    syncSnowEffect();
     bindHeaderLogoMenu();
-    playHeaderSantaIntro();
     const v = $('#view');
     if (!v) return;
     const views = {
@@ -3379,15 +3095,6 @@ if (tab === 'share') {
         };
       }
 
-      const snowBox = $('#settingsForm [name="snowEffect"]');
-      if (snowBox) {
-        snowBox.onchange = () => {
-          state.settings.snowEffect = snowBox.checked ? 'true' : 'false';
-          save();
-          syncSnowEffect();
-        };
-      }
-
       const sForm = $('#settingsForm');
       if (sForm) {
         sForm.onsubmit = x => {
@@ -3398,7 +3105,6 @@ if (tab === 'share') {
           if (!['1', '2', '3', '4', 'all'].includes(String(raw.mealAllowanceDays))) {
             raw.mealAllowanceDays = 'all';
           }
-          raw.snowEffect = x.target.querySelector('[name=snowEffect]')?.checked ? 'true' : 'false';
           state.settings = { ...state.settings, ...raw };
           save();
           tab = 'home';
@@ -3427,9 +3133,6 @@ if (tab === 'share') {
             const d = JSON.parse(await f.text());
             if (!d.settings || !d.days) throw Error('Formato inválido');
             state.settings = { ...state.settings, ...d.settings };
-            if (!['true', 'false'].includes(String(state.settings.snowEffect))) {
-              state.settings.snowEffect = 'true';
-            }
             state.days = d.days;
             state.suggestions = d.suggestions || {};
             state.bankUsage = Array.isArray(d.bankUsage) ? d.bankUsage : [];
